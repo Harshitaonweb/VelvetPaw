@@ -1,0 +1,101 @@
+/* Card Deck Scroll Container & Stacked Card Physics */
+
+.deck-scroll-container {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  background-color: var(--bg-canvas);
+  scrollbar-width: none;
+}
+
+.deck-scroll-container::-webkit-scrollbar {
+  display: none;
+}
+
+.deck-snap-slot {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  scroll-snap-align: start;
+  padding: 16px 76px 16px 24px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.stacked-page-card {
+  position: relative;
+  width: 100%;
+  max-width: 1240px;
+  height: 100%;
+  border-radius: 28px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  will-change: transform, filter;
+  transform-origin: center top;
+}
+
+.stacked-page-card--light {
+  background-color: var(--bg-card-1);
+}
+
+.stacked-page-card--ivory {
+  background-color: var(--bg-card-2);
+}
+
+.card-inner-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 64px 36px 28px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+/* Paw Splash Gate ambient motes */
+@keyframes floatMote {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-18px) translateX(8px) scale(1.18);
+    opacity: 0.72;
+  }
+}
+
+.ambient-mote {
+  animation: floatMote var(--mote-dur, 7s) ease-in-out infinite;
+  animation-delay: var(--mote-delay, 0s);
+}
+
+@media (max-width: 900px) {
+  .deck-snap-slot {
+    padding: 10px 10px 76px 10px;
+  }
+
+  .stacked-page-card {
+    border-radius: 24px;
+  }
+
+  .card-inner-stage {
+    padding: 58px 18px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-scroll-container {
+    scroll-behavior: auto;
+  }
+  .ambient-mote {
+    animation: none;
+  }
+}

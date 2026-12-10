@@ -1,0 +1,65 @@
+/* Ink-friendly Single-Page Clinical Vet Summary Print Stylesheet */
+
+.print-only-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 11pt !important;
+  }
+
+  .no-print,
+  .deck-scroll-container,
+  .paw-nav-dock,
+  .global-top-controls,
+  .vp-modal-backdrop {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    width: 100% !important;
+    color: #111111 !important;
+    background: #ffffff !important;
+  }
+
+  .print-only-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+    page-break-inside: avoid;
+  }
+
+  .print-only-sheet th,
+  .print-only-sheet td {
+    border: 1px solid #cccccc;
+    padding: 6px 8px;
+    text-align: left;
+    font-size: 9.5pt;
+  }
+
+  .print-only-sheet th {
+    background: #f3f3f3 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-weight: 700;
+  }
+
+  .print-section {
+    margin-bottom: 14px;
+    page-break-inside: avoid;
+  }
+}

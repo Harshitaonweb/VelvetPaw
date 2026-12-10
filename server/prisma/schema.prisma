@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Pet {
+  id                   String      @id @default(uuid())
+  name                 String
+  species              String      @default("cat")
+  breed                String?
+  dob                  DateTime
+  microchip_id         String?
+  target_weight_min_kg Float?
+  target_weight_max_kg Float?
+  avatar_url           String?
+  created_at           DateTime    @default(now())
+  updated_at           DateTime    @updatedAt
+
+  weight_logs          WeightLog[]
+  care_events          CareEvent[]
+  health_logs          HealthLog[]
+
+  @@map("pets")
+}
+
+model WeightLog {
+  id          String   @id @default(uuid())
+  pet_id      String
+  recorded_at DateTime @default(now())
+  weight_kg   Float
+  note        String?
+
+  pet         Pet      @relation(fields: [pet_id], references: [id], onDelete: Cascade)
+
+  @@index([recorded_at])
+  @@index([pet_id, recorded_at])
+  @@map("weight_logs")
+}
+
+model CareEvent {
+  id            String    @id @default(uuid())
+  pet_id        String
+  category      String    // VACCINE | DEWORMING | FLEA_TICK | VET_VISIT
+  title         String
+  date_given    DateTime
+  next_due_date DateTime?
+  clinic_name   String?
+  notes         String?
+
+  pet           Pet       @relation(fields: [pet_id], references: [id], onDelete: Cascade)
+
+  @@index([next_due_date])
+  @@index([pet_id])
+  @@map("care_events")
+}
+
+model HealthLog {
+  id               String           @id @default(uuid())
+  pet_id           String
+  log_type         String           // MEDICATION | SYMPTOM | DIET
+  title            String
+  dosage_or_detail String?
+  frequency        String?
+  is_active_med    Boolean          @default(false)
+  photo_url        String?
+  logged_at        DateTime         @default(now())
+
+  pet              Pet              @relation(fields: [pet_id], references: [id], onDelete: Cascade)
+  doses            MedicationDose[]
+
+  @@index([logged_at])
+  @@index([pet_id, logged_at])
+  @@map("health_logs")
+}
+
+model MedicationDose {
+  id              String    @id @default(uuid())
+  health_log_id   String
+  administered_at DateTime  @default(now())
+  status          String    // GIVEN | SKIPPED
+
+  health_log      HealthLog @relation(fields: [health_log_id], references: [id], onDelete: Cascade)
+
+  @@index([health_log_id])
+  @@map("medication_doses")
+}

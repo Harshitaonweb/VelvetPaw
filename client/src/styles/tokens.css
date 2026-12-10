@@ -1,0 +1,99 @@
+:root {
+  --bg-canvas: #FAF6F0;        /* Warm Oat Cream — base viewport behind card deck */
+  --bg-card-1: #FFFFFF;        /* Crisp Card Surface */
+  --bg-card-2: #FDF9F3;        /* Warm Ivory Alternating Card Surface */
+  --bg-surface-alt: #F3ECE1;   /* Soft Sand — inset panels & pills */
+  --ink-primary: #231F20;      /* Warm Espresso Charcoal */
+  --ink-secondary: #6B625B;    /* Warm Taupe */
+  --accent-coral: #E87A5D;     /* Terracotta Coral — paw pads, primary CTAs */
+  --accent-coral-soft: rgba(232, 122, 93, 0.14);
+  --accent-sage: #5B8C7A;      /* Sage Leaf — healthy weight band & completed status */
+  --accent-sage-soft: rgba(91, 140, 122, 0.14);
+  --accent-amber: #E5A93B;     /* Honey Amber — upcoming due-soon badges */
+  --accent-amber-soft: rgba(229, 169, 59, 0.16);
+  --accent-crimson: #D64545;   /* Alert Crimson — overdue care & >=5% weight drift */
+  --accent-crimson-soft: rgba(214, 69, 69, 0.12);
+  --border-subtle: #E6DDD0;
+  --shadow-card: 0 12px 32px -6px rgba(35, 31, 32, 0.08), 0 4px 10px -2px rgba(35, 31, 32, 0.04);
+  --shadow-float: 0 18px 40px -10px rgba(35, 31, 32, 0.14);
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-coral);
+  outline-offset: 2px;
+}
+
+.vp-input {
+  width: 100%;
+  background: var(--bg-card-1);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 10px 14px;
+  color: var(--ink-primary);
+  font-size: 0.94rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vp-input:focus {
+  outline: none;
+  border-color: var(--accent-coral);
+  box-shadow: 0 0 0 3px var(--accent-coral-soft);
+}
+
+/* Custom sleek scrollbars for inner scrollable feeds */
+.vp-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.vp-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.vp-scroll::-webkit-scrollbar-thumb {
+  background: rgba(107, 98, 91, 0.25);
+  border-radius: 999px;
+}
+.vp-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 122, 93, 0.5);
+}

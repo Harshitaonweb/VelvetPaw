@@ -1,0 +1,15 @@
+{
+  "name": "velvetpaw",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VelvetPaw — Pet Care, Medication & Weight Trend Log (Interactive Card-Deck Edition)",
+  "scripts": {
+    "dev": "concurrently -n server,client -c magenta,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "seed": "npm --prefix server run seed",
+    "setup": "npm install && npm --prefix server install && npm --prefix client install && npm --prefix server run db:push && npm --prefix server run seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
