@@ -1,5 +1,6 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { soundEngine } from '../../lib/soundEffects';
 
 interface InteractivePawSvgProps {
   onActivate: (origin: { x: number; y: number }) => void;
@@ -90,7 +91,10 @@ export function InteractivePawSvg({ onActivate, isUnlocking }: InteractivePawSvg
         type="button"
         aria-label="Open VelvetPaw care log"
         onClick={handleClick}
-        onMouseEnter={() => setHovered(true)}
+        onMouseEnter={() => {
+          setHovered(true);
+          soundEngine.playPurrSound();
+        }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         style={{

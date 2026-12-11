@@ -1,141 +1,233 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../lib/api';
-import { cacheAllPetData, loadCachedPetData } from '../lib/offlineDb';
-import type { CareCategory, CareEvent, HealthLog, Pet, WeightLog } from '../types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  createLocalCareRecord,
+  createLocalDoseRecord,
+  createLocalHealthRecord,
+  createLocalPetRecord,
+  createLocalWeightRecord,
+  createUuid,
+  fileToOptimizedDataUrl,
+  loadLocalStore,
+  saveLocalStore,
+  type VelvetPawLocalStore,
+  type VelvetPawPreferences,
+} from '../lib/localStore';
+import { cacheAllPetData } from '../lib/offlineDb';
+import type { CareCategory, CareEvent, HealthLog, HealthLogType, Pet } from '../types';
 
 export function usePetApi() {
-  const [pets, setPets] = useState<Pet[]>([]);
-  const [activePetId, setActivePetId] = useState<string | null>(null);
-  const [weights, setWeights] = useState<WeightLog[]>([]);
-  const [careEvents, setCareEvents] = useState<CareEvent[]>([]);
-  const [healthLogs, setHealthLogs] = useState<HealthLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isOffline, setIsOffline] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [store, setStore] = useState<VelvetPawLocalStore>(() => loadLocalStore());
 
-  const activePetIdRef = useRef<string | null>(null);
-  activePetIdRef.current = activePetId;
-
-  const loadPetDetails = useCallback(async (allPets: Pet[], targetPetId: string) => {
-    const [w, c, h] = await Promise.all([
-      api.getWeights(targetPetId, 'ALL'),
-      api.getCareEvents(targetPetId),
-      api.getHealthLogs(targetPetId, 'ALL'),
-    ]);
-
-    setWeights(w);
-    setCareEvents(c);
-    setHealthLogs(h);
-    setIsOffline(false);
-    setError(null);
-    await cacheAllPetData(allPets, targetPetId, w, c, h);
-  }, []);
-
-  const refreshAll = useCallback(
-    async (preferredId?: string) => {
-      try {
-        const allPets = await api.getPets();
-        setPets(allPets);
-
-        if (allPets.length === 0) {
-          setActivePetId(null);
-          setWeights([]);
-          setCareEvents([]);
-          setHealthLogs([]);
-          setIsOffline(false);
-          setError(null);
-          return;
-        }
-
-        const candidateId = preferredId ?? activePetIdRef.current;
-        const chosen = allPets.find((p) => p.id === candidateId) ?? allPets[0];
-        setActivePetId(chosen.id);
-        await loadPetDetails(allPets, chosen.id);
-      } catch (err) {
-        const cached = await loadCachedPetData(preferredId ?? activePetIdRef.current);
-        if (cached && cached.pet) {
-          setPets(cached.pets);
-          setActivePetId(cached.pet.id);
-          setWeights(cached.weights);
-          setCareEvents(cached.careEvents);
-          setHealthLogs(cached.healthLogs);
-          setIsOffline(true);
-          setError(null);
-        } else {
-          setError(err instanceof Error ? err.message : 'Unable to reach VelvetPaw API');
-        }
-      } finally {
-        setLoading(false);
-      }
+  const updateStore = useCallback(
+    (updater: (prev: VelvetPawLocalStore) => VelvetPawLocalStore) => {
+      setStore((prev) => {
+        const next = updater(prev);
+        saveLocalStore(next);
+        return next;
+      });
     },
-    [loadPetDetails]
+    []
   );
 
-  useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+  const activePet: Pet | null = useMemo(() => {
+    if (store.pets.length === 0) return null;
+    return store.pets.find((p) => p.id === store.activePetId) ?? store.pets[0];
+  }, [store.pets, store.activePetId]);
 
-  const pet = pets.find((p) => p.id === activePetId) ?? pets[0] ?? null;
+  const weights = useMemo(() => {
+    if (!activePet) return [];
+    return store.weights
+      .filter((w) => w.pet_id === activePet.id)
+      .sort((a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime());
+  }, [store.weights, activePet]);
+
+  const careEvents = useMemo(() => {
+    if (!activePet) return [];
+    return store.careEvents
+      .filter((c) => c.pet_id === activePet.id)
+      .sort((a, b) => {
+        const ta = a.next_due_date ? new Date(a.next_due_date).getTime() : Number.MAX_SAFE_INTEGER;
+        const tb = b.next_due_date ? new Date(b.next_due_date).getTime() : Number.MAX_SAFE_INTEGER;
+        return ta - tb;
+      });
+  }, [store.careEvents, activePet]);
+
+  const healthLogs = useMemo(() => {
+    if (!activePet) return [];
+    return store.healthLogs
+      .filter((h) => h.pet_id === activePet.id)
+      .sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
+  }, [store.healthLogs, activePet]);
+
+  // Keep Dexie IndexedDB mirror updated silently
+  useEffect(() => {
+    if (activePet) {
+      cacheAllPetData(store.pets, activePet.id, weights, careEvents, healthLogs).catch(() => {});
+    }
+  }, [store.pets, activePet, weights, careEvents, healthLogs]);
+
+  const updatePreferences = useCallback(
+    (patch: Partial<VelvetPawPreferences>) => {
+      updateStore((prev) => ({
+        ...prev,
+        preferences: { ...prev.preferences, ...patch },
+      }));
+    },
+    [updateStore]
+  );
 
   const selectPet = useCallback(
     async (petId: string) => {
-      setActivePetId(petId);
-      try {
-        await loadPetDetails(pets, petId);
-      } catch {
-        const cached = await loadCachedPetData(petId);
-        if (cached && cached.pet) {
-          setWeights(cached.weights);
-          setCareEvents(cached.careEvents);
-          setHealthLogs(cached.healthLogs);
-          setIsOffline(true);
-        }
-      }
+      updateStore((prev) => ({
+        ...prev,
+        activePetId: petId,
+      }));
     },
-    [loadPetDetails, pets]
+    [updateStore]
   );
 
   const createPet = useCallback(
-    async (payload: Partial<Pet> | FormData) => {
-      const created = await api.createPet(payload);
-      await refreshAll(created.id);
-      return created;
+    async (payload: FormData) => {
+      const name = String(payload.get('name') ?? '').trim();
+      const species = String(payload.get('species') ?? '').trim() || 'Other';
+      const breed = String(payload.get('breed') ?? '').trim() || null;
+      const dob = String(payload.get('dob') ?? new Date().toISOString());
+      const microchipId = String(payload.get('microchip_id') ?? '').trim() || null;
+      const minRaw = String(payload.get('target_weight_min_kg') ?? '').trim();
+      const maxRaw = String(payload.get('target_weight_max_kg') ?? '').trim();
+      const minKg = minRaw ? Number.parseFloat(minRaw) : null;
+      const maxKg = maxRaw ? Number.parseFloat(maxRaw) : null;
+
+      let avatarUrl: string | null = null;
+      const avatarFile = payload.get('avatar');
+      if (avatarFile instanceof File && avatarFile.size > 0) {
+        avatarUrl = await fileToOptimizedDataUrl(avatarFile);
+      }
+
+      const newPet = createLocalPetRecord({
+        name,
+        species,
+        breed,
+        dob,
+        microchip_id: microchipId,
+        target_weight_min_kg: Number.isFinite(minKg) ? minKg : null,
+        target_weight_max_kg: Number.isFinite(maxKg) ? maxKg : null,
+        avatar_url: avatarUrl,
+      });
+
+      updateStore((prev) => ({
+        ...prev,
+        pets: [...prev.pets, newPet],
+        activePetId: newPet.id,
+      }));
+
+      return newPet;
     },
-    [refreshAll]
+    [updateStore]
+  );
+
+  const updatePet = useCallback(
+    async (payload: FormData) => {
+      if (!activePet) return;
+      const name = String(payload.get('name') ?? activePet.name).trim();
+      const species = String(payload.get('species') ?? activePet.species).trim() || activePet.species;
+      const breed = String(payload.get('breed') ?? '').trim() || null;
+      const dob = String(payload.get('dob') ?? activePet.dob);
+      const microchipId = String(payload.get('microchip_id') ?? '').trim() || null;
+      const minRaw = String(payload.get('target_weight_min_kg') ?? '').trim();
+      const maxRaw = String(payload.get('target_weight_max_kg') ?? '').trim();
+      const minKg = minRaw ? Number.parseFloat(minRaw) : null;
+      const maxKg = maxRaw ? Number.parseFloat(maxRaw) : null;
+
+      let avatarUrl = activePet.avatar_url;
+      const avatarFile = payload.get('avatar');
+      if (avatarFile instanceof File && avatarFile.size > 0) {
+        avatarUrl = await fileToOptimizedDataUrl(avatarFile);
+      }
+
+      updateStore((prev) => ({
+        ...prev,
+        pets: prev.pets.map((p) =>
+          p.id === activePet.id
+            ? {
+                ...p,
+                name,
+                species,
+                breed,
+                dob,
+                microchip_id: microchipId,
+                target_weight_min_kg: Number.isFinite(minKg) ? minKg : null,
+                target_weight_max_kg: Number.isFinite(maxKg) ? maxKg : null,
+                avatar_url: avatarUrl,
+                updated_at: new Date().toISOString(),
+              }
+            : p
+        ),
+      }));
+    },
+    [activePet, updateStore]
   );
 
   const deletePet = useCallback(
     async (id: string) => {
-      await api.deletePet(id);
-      const nextPreferred = pets.find((p) => p.id !== id)?.id;
-      await refreshAll(nextPreferred);
+      updateStore((prev) => {
+        const remaining = prev.pets.filter((p) => p.id !== id);
+        const nextActive =
+          prev.activePetId === id ? (remaining[0]?.id ?? null) : prev.activePetId;
+        return {
+          ...prev,
+          pets: remaining,
+          activePetId: nextActive,
+          weights: prev.weights.filter((w) => w.pet_id !== id),
+          careEvents: prev.careEvents.filter((c) => c.pet_id !== id),
+          healthLogs: prev.healthLogs.filter((h) => h.pet_id !== id),
+        };
+      });
     },
-    [pets, refreshAll]
+    [updateStore]
   );
 
   const addWeight = useCallback(
     async (data: { weight_kg: number; recorded_at?: string; note?: string | null }) => {
-      if (!pet) return;
-      await api.createWeight(pet.id, data);
-      await refreshAll(pet.id);
+      if (!activePet) return;
+      const record = createLocalWeightRecord(activePet.id, data);
+      updateStore((prev) => ({
+        ...prev,
+        weights: [...prev.weights, record],
+      }));
     },
-    [pet, refreshAll]
+    [activePet, updateStore]
   );
 
   const updateWeight = useCallback(
     async (id: string, data: { weight_kg?: number; recorded_at?: string; note?: string | null }) => {
-      await api.updateWeight(id, data);
-      await refreshAll(pet?.id);
+      updateStore((prev) => ({
+        ...prev,
+        weights: prev.weights.map((w) =>
+          w.id === id
+            ? {
+                ...w,
+                ...(data.weight_kg !== undefined
+                  ? { weight_kg: Number(data.weight_kg.toFixed(2)) }
+                  : {}),
+                ...(data.recorded_at !== undefined ? { recorded_at: data.recorded_at } : {}),
+                ...(data.note !== undefined ? { note: data.note } : {}),
+              }
+            : w
+        ),
+      }));
     },
-    [pet?.id, refreshAll]
+    [updateStore]
   );
 
   const deleteWeight = useCallback(
     async (id: string) => {
-      await api.deleteWeight(id);
-      await refreshAll(pet?.id);
+      updateStore((prev) => ({
+        ...prev,
+        weights: prev.weights.filter((w) => w.id !== id),
+      }));
     },
-    [pet?.id, refreshAll]
+    [updateStore]
   );
 
   const addCareEvent = useCallback(
@@ -147,18 +239,20 @@ export function usePetApi() {
       clinic_name?: string | null;
       notes?: string | null;
     }) => {
-      if (!pet) return;
-      await api.createCareEvent(pet.id, data);
-      await refreshAll(pet.id);
+      if (!activePet) return;
+      const record = createLocalCareRecord(activePet.id, data);
+      updateStore((prev) => ({
+        ...prev,
+        careEvents: [...prev.careEvents, record],
+      }));
     },
-    [pet, refreshAll]
+    [activePet, updateStore]
   );
 
   const rollCareEventForward = useCallback(
     async (event: CareEvent) => {
       const today = new Date();
-      let nextDue: Date | null = null;
-
+      let nextDue: Date;
       if (event.next_due_date) {
         const oldGiven = new Date(event.date_given).getTime();
         const oldNext = new Date(event.next_due_date).getTime();
@@ -175,84 +269,198 @@ export function usePetApi() {
         nextDue.setDate(nextDue.getDate() + defaultDays);
       }
 
-      await api.updateCareEvent(event.id, {
-        date_given: today.toISOString(),
-        next_due_date: nextDue.toISOString(),
-      });
-      await refreshAll(pet?.id);
+      updateStore((prev) => ({
+        ...prev,
+        careEvents: prev.careEvents.map((c) =>
+          c.id === event.id
+            ? {
+                ...c,
+                date_given: today.toISOString(),
+                next_due_date: nextDue.toISOString(),
+              }
+            : c
+        ),
+      }));
     },
-    [pet?.id, refreshAll]
+    [updateStore]
   );
 
   const deleteCareEvent = useCallback(
     async (id: string) => {
-      await api.deleteCareEvent(id);
-      await refreshAll(pet?.id);
+      updateStore((prev) => ({
+        ...prev,
+        careEvents: prev.careEvents.filter((c) => c.id !== id),
+      }));
     },
-    [pet?.id, refreshAll]
+    [updateStore]
   );
 
   const addHealthLog = useCallback(
     async (payload: FormData) => {
-      if (!pet) return;
-      await api.createHealthLog(pet.id, payload);
-      await refreshAll(pet.id);
+      if (!activePet) return;
+      const logType = (String(payload.get('log_type') ?? 'SYMPTOM') as HealthLogType);
+      const title = String(payload.get('title') ?? '').trim();
+      const detail = String(payload.get('dosage_or_detail') ?? '').trim() || null;
+      const frequency = String(payload.get('frequency') ?? '').trim() || null;
+      const isActiveMed = String(payload.get('is_active_med') ?? 'false') === 'true';
+
+      let photoUrl: string | null = null;
+      const photoFile = payload.get('photo');
+      if (photoFile instanceof File && photoFile.size > 0) {
+        photoUrl = await fileToOptimizedDataUrl(photoFile);
+      }
+
+      const record = createLocalHealthRecord(activePet.id, {
+        log_type: logType,
+        title,
+        dosage_or_detail: detail,
+        frequency,
+        is_active_med: isActiveMed,
+        photo_url: photoUrl,
+      });
+
+      updateStore((prev) => ({
+        ...prev,
+        healthLogs: [record, ...prev.healthLogs],
+      }));
     },
-    [pet, refreshAll]
+    [activePet, updateStore]
   );
 
   const giveDose = useCallback(
     async (healthLogId: string) => {
-      await api.logDose(healthLogId, 'GIVEN');
-      await refreshAll(pet?.id);
+      const dose = createLocalDoseRecord(healthLogId, 'GIVEN');
+      updateStore((prev) => ({
+        ...prev,
+        healthLogs: prev.healthLogs.map((h) =>
+          h.id === healthLogId
+            ? { ...h, doses: [dose, ...(h.doses ?? [])] }
+            : h
+        ),
+      }));
     },
-    [pet?.id, refreshAll]
+    [updateStore]
   );
 
   const toggleActiveMed = useCallback(
     async (log: HealthLog) => {
-      await api.updateHealthLog(log.id, { is_active_med: !log.is_active_med });
-      await refreshAll(pet?.id);
+      updateStore((prev) => ({
+        ...prev,
+        healthLogs: prev.healthLogs.map((h) =>
+          h.id === log.id ? { ...h, is_active_med: !h.is_active_med } : h
+        ),
+      }));
     },
-    [pet?.id, refreshAll]
+    [updateStore]
   );
 
   const deleteHealthLog = useCallback(
     async (id: string) => {
-      await api.deleteHealthLog(id);
-      await refreshAll(pet?.id);
+      updateStore((prev) => ({
+        ...prev,
+        healthLogs: prev.healthLogs.filter((h) => h.id !== id),
+      }));
     },
-    [pet?.id, refreshAll]
-  );
-
-  const updatePet = useCallback(
-    async (payload: Partial<Pet> | FormData) => {
-      if (!pet) return;
-      await api.updatePet(pet.id, payload);
-      await refreshAll(pet.id);
-    },
-    [pet, refreshAll]
+    [updateStore]
   );
 
   const importBackup = useCallback(
-    async (jsonPayload: unknown) => {
-      if (!pet) return;
-      await api.importBackup(pet.id, jsonPayload);
-      await refreshAll(pet.id);
+    async (rawJson: unknown) => {
+      if (!activePet || typeof rawJson !== 'object' || rawJson === null) {
+        throw new Error('Invalid backup JSON');
+      }
+      const data = rawJson as {
+        pet?: Partial<Pet>;
+        weight_logs?: Array<{ recorded_at: string; weight_kg: number; note?: string | null }>;
+        care_events?: Array<{
+          category: CareCategory;
+          title: string;
+          date_given: string;
+          next_due_date?: string | null;
+          clinic_name?: string | null;
+          notes?: string | null;
+        }>;
+        health_logs?: Array<{
+          log_type: HealthLogType;
+          title: string;
+          dosage_or_detail?: string | null;
+          frequency?: string | null;
+          is_active_med?: boolean;
+          photo_url?: string | null;
+          logged_at?: string;
+          doses?: Array<{ administered_at: string; status: 'GIVEN' | 'SKIPPED' }>;
+        }>;
+      };
+
+      if (!data.pet || !data.pet.name) {
+        throw new Error('Missing pet profile in backup');
+      }
+
+      updateStore((prev) => {
+        const petId = activePet.id;
+        const updatedPet: Pet = {
+          ...activePet,
+          name: data.pet!.name!,
+          species: data.pet!.species ?? activePet.species,
+          breed: data.pet!.breed ?? null,
+          dob: data.pet!.dob ?? activePet.dob,
+          microchip_id: data.pet!.microchip_id ?? null,
+          target_weight_min_kg: data.pet!.target_weight_min_kg ?? null,
+          target_weight_max_kg: data.pet!.target_weight_max_kg ?? null,
+          avatar_url: data.pet!.avatar_url ?? activePet.avatar_url,
+          updated_at: new Date().toISOString(),
+        };
+
+        const importedWeights = (data.weight_logs ?? []).map((w) =>
+          createLocalWeightRecord(petId, w)
+        );
+        const importedCare = (data.care_events ?? []).map((c) =>
+          createLocalCareRecord(petId, c)
+        );
+        const importedHealth: HealthLog[] = (data.health_logs ?? []).map((h) => {
+          const logId = createUuid();
+          return {
+            id: logId,
+            pet_id: petId,
+            log_type: h.log_type,
+            title: h.title,
+            dosage_or_detail: h.dosage_or_detail ?? null,
+            frequency: h.frequency ?? null,
+            is_active_med: Boolean(h.is_active_med),
+            photo_url: h.photo_url ?? null,
+            logged_at: h.logged_at ?? new Date().toISOString(),
+            doses: (h.doses ?? []).map((d) => ({
+              id: createUuid(),
+              health_log_id: logId,
+              administered_at: d.administered_at,
+              status: d.status,
+            })),
+          };
+        });
+
+        return {
+          ...prev,
+          pets: prev.pets.map((p) => (p.id === petId ? updatedPet : p)),
+          weights: [...prev.weights.filter((w) => w.pet_id !== petId), ...importedWeights],
+          careEvents: [...prev.careEvents.filter((c) => c.pet_id !== petId), ...importedCare],
+          healthLogs: [...prev.healthLogs.filter((h) => h.pet_id !== petId), ...importedHealth],
+        };
+      });
     },
-    [pet, refreshAll]
+    [activePet, updateStore]
   );
 
   return {
-    pets,
-    pet,
+    pets: store.pets,
+    pet: activePet,
     weights,
     careEvents,
     healthLogs,
-    loading,
-    isOffline,
-    error,
-    refreshAll,
+    preferences: store.preferences,
+    loading: false,
+    isOffline: false,
+    error: null,
+    updatePreferences,
     selectPet,
     createPet,
     deletePet,

@@ -14,6 +14,7 @@ import { AlertTriangle, Check, Pencil, Plus, Scale, Trash2, TrendingDown, Trendi
 import type { Pet, WeightLog, WeightRange } from '../../types';
 import { useWeightDrift } from '../../hooks/useWeightDrift';
 import { formatChartDate, formatShortDate } from '../../lib/dateUtils';
+import { soundEngine } from '../../lib/soundEffects';
 import { MagneticButton } from '../ui/MagneticButton';
 
 interface Page2WeightTrendProps {
@@ -123,6 +124,7 @@ export function Page2WeightTrend({
       return;
     }
     await onUpdateWeight(id, { weight_kg: num, note: editNote.trim() || null });
+    soundEngine.playSuccessChimeSound();
     setEditingId(null);
     onShowToast('Weight entry updated');
   };
@@ -173,7 +175,10 @@ export function Page2WeightTrend({
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => setRange(tab)}
+                  onClick={() => {
+                    soundEngine.playTapPopSound();
+                    setRange(tab);
+                  }}
                   style={{
                     position: 'relative',
                     border: 'none',

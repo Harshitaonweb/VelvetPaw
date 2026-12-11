@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { HealthLog, HealthLogType } from '../../types';
 import { formatDateTime } from '../../lib/dateUtils';
+import { soundEngine } from '../../lib/soundEffects';
 import { MagneticButton } from '../ui/MagneticButton';
 
 interface Page4HealthJournalProps {
@@ -82,6 +83,7 @@ export function Page4HealthJournal({
   const handleDoseClick = async (med: HealthLog) => {
     setJustCheckedId(med.id);
     await onGiveDose(med.id);
+    soundEngine.playSuccessChimeSound();
     onShowToast(`Logged dose for ${med.title}`);
     window.setTimeout(() => setJustCheckedId(null), 1300);
   };
@@ -275,7 +277,10 @@ export function Page4HealthJournal({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setFilter(tab.key)}
+                onClick={() => {
+                  soundEngine.playTapPopSound();
+                  setFilter(tab.key);
+                }}
                 style={{
                   position: 'relative',
                   border: 'none',

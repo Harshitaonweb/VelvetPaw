@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Bug, CheckCircle2, Plus, Shield, Stethoscope, Syringe, Trash2 } from 'lucide-react';
 import type { CareCategory, CareEvent } from '../../types';
 import { daysUntil, formatShortDate } from '../../lib/dateUtils';
+import { soundEngine } from '../../lib/soundEffects';
 import { MagneticButton } from '../ui/MagneticButton';
 
 interface Page3CareTimelineProps {
@@ -73,6 +74,7 @@ export function Page3CareTimeline({
     setBurstId(ev.id);
     try {
       await onRollForward(ev);
+      soundEngine.playSuccessChimeSound();
       onShowToast(`Rolled "${ev.title}" forward!`);
     } finally {
       setBusyId(null);

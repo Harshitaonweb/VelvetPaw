@@ -14,6 +14,7 @@ import {
 import type { CareEvent, HealthLog, Pet, WeightLog } from '../../types';
 import { daysUntil, formatAgeFromDob, formatShortDate } from '../../lib/dateUtils';
 import { getPetAvatarSrc } from '../../lib/petAvatar';
+import { soundEngine } from '../../lib/soundEffects';
 import { useWeightDrift } from '../../hooks/useWeightDrift';
 import { MagneticButton } from '../ui/MagneticButton';
 import { AnimatedCounter } from '../ui/AnimatedCounter';
@@ -57,6 +58,7 @@ export function Page1Overview({
 
   const handleCopyMicrochip = async () => {
     if (!pet.microchip_id) return;
+    soundEngine.playTapPopSound();
     try {
       await navigator.clipboard.writeText(pet.microchip_id);
       setCopiedChip(true);
@@ -109,7 +111,11 @@ export function Page1Overview({
         {/* Left: Circular Pet Portrait with Wiggling SVG Cat Ears */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <motion.div
-            onHoverStart={() => setPortraitHovered(true)}
+            onHoverStart={() => {
+              setPortraitHovered(true);
+              if (isCat) soundEngine.playPurrSound();
+              else soundEngine.playAnimalSound(pet.species);
+            }}
             onHoverEnd={() => setPortraitHovered(false)}
             animate={
               portraitHovered

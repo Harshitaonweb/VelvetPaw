@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { Volume2, VolumeX } from 'lucide-react';
 import { InteractivePawSvg } from './InteractivePawSvg';
 import { RadialPortalTransition } from './RadialPortalTransition';
+import { soundEngine } from '../../lib/soundEffects';
 
 interface PawSplashGateProps {
   onUnlock: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
 }
 
 const AMBIENT_MOTES = [
@@ -18,14 +22,17 @@ const AMBIENT_MOTES = [
   { id: 8, top: '83%', left: '46%', size: 7, dur: '7.1s', delay: '0.9s', type: 'dot' },
 ];
 
-export function PawSplashGate({ onUnlock }: PawSplashGateProps) {
+export function PawSplashGate({ onUnlock, soundEnabled, onToggleSound }: PawSplashGateProps) {
   const [unlocking, setUnlocking] = useState(false);
   const [portalOrigin, setPortalOrigin] = useState<{ x: number; y: number } | null>(null);
 
   const handleActivate = (origin: { x: number; y: number }) => {
+    soundEngine.playPawClickSound();
+    window.setTimeout(() => soundEngine.playPurrSound(), 140);
     setPortalOrigin(origin);
     setUnlocking(true);
     window.setTimeout(() => {
+      soundEngine.playCardSwipeSound();
       onUnlock();
     }, 520);
   };
@@ -50,6 +57,35 @@ export function PawSplashGate({ onUnlock }: PawSplashGateProps) {
         zIndex: 900,
       }}
     >
+      {/* Subtle Sound Toggle Pill */}
+      <motion.button
+        type="button"
+        aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+        onClick={onToggleSound}
+        whileHover={{ y: -2 }}
+        whileTap={{ scale: 0.94 }}
+        style={{
+          position: 'absolute',
+          top: 22,
+          right: 24,
+          zIndex: 10,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '7px 13px',
+          borderRadius: '999px',
+          background: 'rgba(255, 255, 255, 0.84)',
+          border: '1px solid var(--border-subtle)',
+          color: 'var(--ink-secondary)',
+          fontSize: '0.78rem',
+          fontWeight: 600,
+          cursor: 'pointer',
+        }}
+      >
+        {soundEnabled ? <Volume2 size={14} color="#E87A5D" /> : <VolumeX size={14} />}
+        <span>{soundEnabled ? 'Sound On' : 'Muted'}</span>
+      </motion.button>
+
       {/* Subtle warm radial glow behind the paw */}
       <div
         aria-hidden="true"

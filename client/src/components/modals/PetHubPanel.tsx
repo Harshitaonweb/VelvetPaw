@@ -1,15 +1,18 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Camera, Check, PawPrint, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRight, Camera, Check, PawPrint, Plus, Sparkles, Trash2, Volume2, VolumeX } from 'lucide-react';
 import type { Pet } from '../../types';
 import { formatAgeFromDob, toInputDate } from '../../lib/dateUtils';
 import { getPetAvatarSrc } from '../../lib/petAvatar';
+import { soundEngine } from '../../lib/soundEffects';
 import { MagneticButton } from '../ui/MagneticButton';
 
 interface PetHubPanelProps {
   mode: 'post-gate' | 'modal';
   pets: Pet[];
   activePetId: string | null;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
   onSelectPet: (petId: string) => void;
   onCreatePet: (formData: FormData) => Promise<Pet>;
   onDeletePet?: (petId: string) => Promise<void>;
@@ -24,6 +27,8 @@ export function PetHubPanel({
   mode,
   pets,
   activePetId,
+  soundEnabled = true,
+  onToggleSound,
   onSelectPet,
   onCreatePet,
   onDeletePet,
@@ -32,7 +37,10 @@ export function PetHubPanel({
   onShowToast,
 }: PetHubPanelProps) {
   const [name, setName] = useState('');
-  const [species, setSpecies] = useState('Dog');
+  const [species, setSpecies] = useState('Cat');
+  const [isOtherSpecies, setIsOtherSpecies] = useState(false);
+  const [otherSpeciesText, setOtherSpeciesText] = useState('');
+  const otherInputRef = useRef<HTMLInputElement>(null);
   const [breed, setBreed] = useState('');
   const [dob, setDob] = useState(() => {
     const d = new Date();
@@ -54,14 +62,16 @@ export function PetHubPanel({
     setAvatarPreview(URL.createObjectURL(file));
   };
 
+  const effectiveSpecies = isOtherSpecies ? otherSpeciesText.trim() : species.trim();
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       setError('Please enter your pet’s name.');
       return;
     }
-    if (!species.trim()) {
-      setError('Please enter or choose the kind of pet (e.g. Cat, Dog, Rabbit, Bird).');
+    if (!effectiveSpecies) {
+      setError('Please select a kind of pet or enter one in the Others section.');
       return;
     }
 
@@ -70,7 +80,7 @@ export function PetHubPanel({
     try {
       const fd = new FormData();
       fd.append('name', name.trim());
-      fd.append('species', species.trim());
+      fd.append('species', effectiveSpecies);
       if (breed.trim()) fd.append('breed', breed.trim());
       fd.append('dob', new Date(`${dob}T12:00:00`).toISOString());
       if (microchip.trim()) fd.append('microchip_id', microchip.trim());
@@ -79,12 +89,17 @@ export function PetHubPanel({
       if (avatarFile) fd.append('avatar', avatarFile);
 
       const created = await onCreatePet(fd);
+      soundEngine.playAnimalSound(created.species);
+      soundEngine.playSuccessChimeSound();
       onShowToast(`Added ${created.name} (${created.species}) to VelvetPaw!`);
       setName('');
       setBreed('');
       setMicrochip('');
       setMinKg('');
       setMaxKg('');
+      setOtherSpeciesText('');
+      setIsOtherSpecies(false);
+      setSpecies('Cat');
       setAvatarFile(null);
       setAvatarPreview(null);
       onSelectPet(created.id);
@@ -117,15 +132,24 @@ export function PetHubPanel({
             position: 'fixed',
             top: 22,
             left: 26,
+            right: 26,
             zIndex: 20,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            pointerEvents: 'none',
           }}
         >
           <motion.button
             type="button"
-            onClick={onReturnToGate}
+            onClick={() => {
+              soundEngine.playGateReturnSound();
+              onReturnToGate();
+            }}
             whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
             whileTap={{ scale: 0.96 }}
             style={{
+              pointerEvents: 'auto',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
@@ -143,6 +167,33 @@ export function PetHubPanel({
             <PawPrint size={15} color="#E87A5D" />
             <span>Return to Paw Gate</span>
           </motion.button>
+
+          {onToggleSound && (
+            <motion.button
+              type="button"
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              onClick={onToggleSound}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.94 }}
+              style={{
+                pointerEvents: 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '7px 13px',
+                borderRadius: '999px',
+                background: 'rgba(255,255,255,0.92)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--ink-secondary)',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {soundEnabled ? <Volume2 size={14} color="#E87A5D" /> : <VolumeX size={14} />}
+              <span>{soundEnabled ? 'Sound On' : 'Muted'}</span>
+            </motion.button>
+          )}
         </div>
       )}
 
@@ -262,7 +313,11 @@ export function PetHubPanel({
                       key={p.id}
                       whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
                       whileTap={{ scale: 0.99 }}
-                      onClick={() => onSelectPet(p.id)}
+                      onClick={() => {
+                        soundEngine.playAnimalSound(p.species);
+                        soundEngine.playCardSwipeSound();
+                        onSelectPet(p.id);
+                      }}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -384,7 +439,7 @@ export function PetHubPanel({
               </span>
             </div>
 
-            {/* Kind of Pet / Species Input + Quick Chips */}
+            {/* Kind of Pet / Species Quick Chips + Others Section */}
             <div>
               <label
                 htmlFor="pet-species-input"
@@ -394,19 +449,26 @@ export function PetHubPanel({
               </label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                 {SPECIES_PRESETS.map((preset) => {
-                  const selected = species.trim().toLowerCase() === preset.toLowerCase();
+                  const selected =
+                    !isOtherSpecies && species.trim().toLowerCase() === preset.toLowerCase();
                   return (
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setSpecies(preset)}
+                      onClick={() => {
+                        soundEngine.playTapPopSound();
+                        setIsOtherSpecies(false);
+                        setSpecies(preset);
+                      }}
                       style={{
-                        border: selected ? '1.5px solid var(--accent-coral)' : '1px solid var(--border-subtle)',
+                        border: selected
+                          ? '1.5px solid var(--accent-coral)'
+                          : '1px solid var(--border-subtle)',
                         background: selected ? 'var(--accent-coral)' : '#FFFFFF',
                         color: selected ? '#FFFFFF' : 'var(--ink-primary)',
                         borderRadius: '999px',
-                        padding: '4px 11px',
-                        fontSize: '0.75rem',
+                        padding: '5px 12px',
+                        fontSize: '0.76rem',
                         fontWeight: 700,
                         cursor: 'pointer',
                       }}
@@ -415,15 +477,71 @@ export function PetHubPanel({
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playTapPopSound();
+                    setIsOtherSpecies(true);
+                    window.setTimeout(() => otherInputRef.current?.focus(), 40);
+                  }}
+                  style={{
+                    border: isOtherSpecies
+                      ? '1.5px solid var(--accent-coral)'
+                      : '1px dashed var(--accent-coral)',
+                    background: isOtherSpecies ? 'var(--accent-coral)' : 'var(--accent-coral-soft)',
+                    color: isOtherSpecies ? '#FFFFFF' : 'var(--accent-coral)',
+                    borderRadius: '999px',
+                    padding: '5px 13px',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Others +
+                </button>
               </div>
-              <input
-                id="pet-species-input"
-                type="text"
-                placeholder="Type any pet kind (e.g. Cat, Dog, Rabbit, Parrot, Gecko, Ferret)"
-                value={species}
-                onChange={(e) => setSpecies(e.target.value)}
-                className="vp-input"
-              />
+
+              {isOtherSpecies ? (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '14px',
+                    background: '#FFFFFF',
+                    border: '1.5px solid var(--accent-coral)',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      color: 'var(--accent-coral)',
+                      marginBottom: 5,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    Others — Specify Any Kind of Pet
+                  </div>
+                  <input
+                    ref={otherInputRef}
+                    id="pet-species-input"
+                    type="text"
+                    placeholder="Type any pet (e.g. Ferret, Turtle, Hedgehog, Betta Fish, Horse, Sugar Glider)"
+                    value={otherSpeciesText}
+                    onChange={(e) => setOtherSpeciesText(e.target.value)}
+                    className="vp-input"
+                  />
+                </div>
+              ) : (
+                <input
+                  id="pet-species-input"
+                  type="text"
+                  placeholder="Or type any pet kind directly (e.g. Ferret, Turtle, Parrot...)"
+                  value={species}
+                  onChange={(e) => setSpecies(e.target.value)}
+                  className="vp-input"
+                />
+              )}
             </div>
 
             {/* Name & DOB */}

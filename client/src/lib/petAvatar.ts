@@ -55,7 +55,24 @@ export function getPetAvatarSrc(pet: Pick<Pet, 'avatar_url' | 'species' | 'name'
   }
 
   if (s.includes('cat') || s.includes('kitten') || s.includes('feline')) {
-    return '/uploads/mochi-portrait.svg';
+    return svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <rect width="240" height="240" fill="#F7EDE0"/>
+      <path d="M56 105 L44 38 L98 70 Z" fill="#E2A478"/>
+      <path d="M62 96 L54 52 L90 74 Z" fill="#F6C3B3"/>
+      <path d="M184 105 L196 38 L142 70 Z" fill="#685A52"/>
+      <path d="M178 96 L186 52 L150 74 Z" fill="#F6C3B3"/>
+      <ellipse cx="120" cy="128" rx="68" ry="60" fill="#FFF8EE"/>
+      <path d="M58 105 Q78 70 112 73 Q94 108 62 118 Z" fill="#E2A478" opacity="0.85"/>
+      <path d="M182 105 Q162 70 130 74 Q148 106 178 118 Z" fill="#685A52" opacity="0.82"/>
+      <ellipse cx="92" cy="122" rx="11" ry="13" fill="#4B6E5E"/>
+      <ellipse cx="148" cy="122" rx="11" ry="13" fill="#4B6E5E"/>
+      <ellipse cx="92" cy="123" rx="4.5" ry="9" fill="#231F20"/>
+      <ellipse cx="148" cy="123" rx="4.5" ry="9" fill="#231F20"/>
+      <circle cx="89" cy="118" r="3" fill="#FFF"/>
+      <circle cx="145" cy="118" r="3" fill="#FFF"/>
+      <path d="M113 140 Q120 137 127 140 L120 148 Z" fill="#E87A5D"/>
+      <path d="M120 148 Q112 156 105 152 M120 148 Q128 156 135 152" stroke="#6B625B" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </svg>`);
   }
 
   // Universal warm paw portrait for hamsters, reptiles, guinea pigs, turtles, etc.

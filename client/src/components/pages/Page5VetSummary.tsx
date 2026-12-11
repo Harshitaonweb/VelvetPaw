@@ -4,6 +4,8 @@ import { Download, Printer, Upload, CheckCircle2, FileSpreadsheet } from 'lucide
 import { Line, LineChart, ResponsiveContainer, XAxis, YAxis, ReferenceArea } from 'recharts';
 import type { CareEvent, HealthLog, Pet, WeightLog } from '../../types';
 import { formatAgeFromDob, formatChartDate, formatShortDate } from '../../lib/dateUtils';
+import { buildPetBackupJson } from '../../lib/localStore';
+import { soundEngine } from '../../lib/soundEffects';
 import { useWeightDrift } from '../../hooks/useWeightDrift';
 import { MagneticButton } from '../ui/MagneticButton';
 
@@ -49,7 +51,10 @@ function ToggleSwitch({ label, checked, onChange }: ToggleOptionProps) {
         type="button"
         role="switch"
         aria-checked={checked}
-        onClick={() => onChange(!checked)}
+        onClick={() => {
+          soundEngine.playTapPopSound();
+          onChange(!checked);
+        }}
         style={{
           width: 44,
           height: 24,
@@ -113,12 +118,24 @@ export function Page5VetSummary({
   const recentSymptoms = healthLogs.filter((l) => l.log_type === 'SYMPTOM').slice(0, 6);
 
   const handlePrint = () => {
+    soundEngine.playTapPopSound();
     window.print();
   };
 
   const handleExportJson = () => {
-    window.location.href = `/api/pets/${pet.id}/export?download=1`;
-    onShowToast('Downloading VelvetPaw JSON backup...');
+    soundEngine.playSuccessChimeSound();
+    const payload = buildPetBackupJson(pet, weights, careEvents, healthLogs);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const slug = pet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'pet';
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `velvetpaw-${slug}-backup.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    onShowToast('Downloaded VelvetPaw JSON backup!');
   };
 
   const handleFileImport = async (e: ChangeEvent<HTMLInputElement>) => {

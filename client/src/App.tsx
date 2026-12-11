@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import type { DeckPageMeta, HealthLog, HealthLogType } from './types';
 import { usePetApi } from './hooks/usePetApi';
+import { soundEngine } from './lib/soundEffects';
 import { PawSplashGate } from './components/splash/PawSplashGate';
 import { CardDeckContainer } from './components/deck/CardDeckContainer';
 import { Page1Overview } from './components/pages/Page1Overview';
@@ -43,11 +44,6 @@ export function App() {
     photoLogs: HealthLog[];
   }>({ open: false, initialLog: null, photoLogs: [] });
 
-  // Print report toggles shared between Page 5 live preview and top-level VetPrintSheet
-  const [includeWeightChart, setIncludeWeightChart] = useState(true);
-  const [includeVaccines, setIncludeVaccines] = useState(true);
-  const [includeSymptoms, setIncludeSymptoms] = useState(true);
-
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -65,9 +61,9 @@ export function App() {
     weights,
     careEvents,
     healthLogs,
-    loading,
+    preferences,
     isOffline,
-    error,
+    updatePreferences,
     selectPet,
     createPet,
     deletePet,
@@ -84,12 +80,28 @@ export function App() {
     importBackup,
   } = usePetApi();
 
+  useEffect(() => {
+    soundEngine.setEnabled(preferences.soundEnabled);
+  }, [preferences.soundEnabled]);
+
+  const toggleSound = useCallback(() => {
+    const next = !preferences.soundEnabled;
+    soundEngine.setEnabled(next);
+    updatePreferences({ soundEnabled: next });
+    if (next) {
+      soundEngine.playTapPopSound();
+    }
+    showToast(next ? 'Sound effects enabled' : 'Sound effects muted');
+  }, [preferences.soundEnabled, updatePreferences, showToast]);
+
   const openHealthModal = (type: HealthLogType = 'MEDICATION') => {
+    soundEngine.playTapPopSound();
     setHealthDefaultType(type);
     setHealthModalOpen(true);
   };
 
   const handleQuickAction = (action: 'weight' | 'health' | 'care' | 'pet') => {
+    soundEngine.playTapPopSound();
     if (action === 'weight') setWeightModalOpen(true);
     else if (action === 'health') openHealthModal('MEDICATION');
     else if (action === 'care') setCareModalOpen(true);
@@ -98,13 +110,21 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      {stage === 'gate' && <PawSplashGate onUnlock={() => setStage('hub')} />}
+      {stage === 'gate' && (
+        <PawSplashGate
+          soundEnabled={preferences.soundEnabled}
+          onToggleSound={toggleSound}
+          onUnlock={() => setStage('hub')}
+        />
+      )}
 
       {stage === 'hub' && (
         <PetHubPanel
           mode="post-gate"
           pets={pets}
           activePetId={pet?.id ?? null}
+          soundEnabled={preferences.soundEnabled}
+          onToggleSound={toggleSound}
           onSelectPet={async (id) => {
             await selectPet(id);
             setStage('deck');
@@ -118,42 +138,15 @@ export function App() {
 
       {stage === 'deck' && (
         <div>
-          {loading && !pet ? (
-            <div
-              style={{
-                height: '100dvh',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--ink-secondary)',
-                fontWeight: 600,
-              }}
-            >
-              Loading VelvetPaw care log...
-            </div>
-          ) : error && !pet ? (
-            <div
-              style={{
-                height: '100dvh',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                padding: 24,
-                textAlign: 'center',
-              }}
-            >
-              <h2 style={{ margin: 0 }}>Could not connect to VelvetPaw API</h2>
-              <p style={{ color: 'var(--ink-secondary)', margin: 0 }}>{error}</p>
-            </div>
-          ) : pet ? (
+          {pet ? (
             <>
               <CardDeckContainer
                 pages={DECK_PAGES}
                 pet={pet}
                 petCount={pets.length}
                 isOffline={isOffline}
+                soundEnabled={preferences.soundEnabled}
+                onToggleSound={toggleSound}
                 onReturnToGate={() => setStage('gate')}
                 onOpenPetHub={() => setPetHubModalOpen(true)}
                 onQuickAction={handleQuickAction}
@@ -166,9 +159,15 @@ export function App() {
                         careEvents={careEvents}
                         healthLogs={healthLogs}
                         onJumpToPage={scrollToPage}
-                        onOpenLogWeight={() => setWeightModalOpen(true)}
+                        onOpenLogWeight={() => {
+                          soundEngine.playTapPopSound();
+                          setWeightModalOpen(true);
+                        }}
                         onOpenLogHealth={openHealthModal}
-                        onOpenEditPet={() => setEditPetOpen(true)}
+                        onOpenEditPet={() => {
+                          soundEngine.playTapPopSound();
+                          setEditPetOpen(true);
+                        }}
                         onShowToast={showToast}
                       />
                     );
@@ -178,7 +177,10 @@ export function App() {
                       <Page2WeightTrend
                         pet={pet}
                         weights={weights}
-                        onOpenLogWeight={() => setWeightModalOpen(true)}
+                        onOpenLogWeight={() => {
+                          soundEngine.playTapPopSound();
+                          setWeightModalOpen(true);
+                        }}
                         onUpdateWeight={updateWeight}
                         onDeleteWeight={deleteWeight}
                         onShowToast={showToast}
@@ -189,7 +191,10 @@ export function App() {
                     return (
                       <Page3CareTimeline
                         careEvents={careEvents}
-                        onOpenAddCare={() => setCareModalOpen(true)}
+                        onOpenAddCare={() => {
+                          soundEngine.playTapPopSound();
+                          setCareModalOpen(true);
+                        }}
                         onRollForward={rollCareEventForward}
                         onDeleteCare={deleteCareEvent}
                         onShowToast={showToast}
@@ -203,9 +208,10 @@ export function App() {
                         onOpenLogHealth={openHealthModal}
                         onGiveDose={giveDose}
                         onDeleteHealthLog={deleteHealthLog}
-                        onOpenPhotoCompare={(initialLog, photoLogs) =>
-                          setCompareState({ open: true, initialLog, photoLogs })
-                        }
+                        onOpenPhotoCompare={(initialLog, photoLogs) => {
+                          soundEngine.playTapPopSound();
+                          setCompareState({ open: true, initialLog, photoLogs });
+                        }}
                         onShowToast={showToast}
                       />
                     );
@@ -216,13 +222,16 @@ export function App() {
                       weights={weights}
                       careEvents={careEvents}
                       healthLogs={healthLogs}
-                      includeWeightChart={includeWeightChart}
-                      setIncludeWeightChart={setIncludeWeightChart}
-                      includeVaccines={includeVaccines}
-                      setIncludeVaccines={setIncludeVaccines}
-                      includeSymptoms={includeSymptoms}
-                      setIncludeSymptoms={setIncludeSymptoms}
-                      onImportBackup={importBackup}
+                      includeWeightChart={preferences.includeWeightChart}
+                      setIncludeWeightChart={(v) => updatePreferences({ includeWeightChart: v })}
+                      includeVaccines={preferences.includeVaccines}
+                      setIncludeVaccines={(v) => updatePreferences({ includeVaccines: v })}
+                      includeSymptoms={preferences.includeSymptoms}
+                      setIncludeSymptoms={(v) => updatePreferences({ includeSymptoms: v })}
+                      onImportBackup={async (json) => {
+                        await importBackup(json);
+                        soundEngine.playSuccessChimeSound();
+                      }}
                       onShowToast={showToast}
                     />
                   );
@@ -235,9 +244,9 @@ export function App() {
                 weights={weights}
                 careEvents={careEvents}
                 healthLogs={healthLogs}
-                includeWeightChart={includeWeightChart}
-                includeVaccines={includeVaccines}
-                includeSymptoms={includeSymptoms}
+                includeWeightChart={preferences.includeWeightChart}
+                includeVaccines={preferences.includeVaccines}
+                includeSymptoms={preferences.includeSymptoms}
               />
 
               {/* Modals */}
@@ -265,20 +274,29 @@ export function App() {
               <LogWeightModal
                 open={weightModalOpen}
                 onClose={() => setWeightModalOpen(false)}
-                onSubmit={addWeight}
+                onSubmit={async (data) => {
+                  await addWeight(data);
+                  soundEngine.playSuccessChimeSound();
+                }}
                 onShowToast={showToast}
               />
               <LogHealthModal
                 open={healthModalOpen}
                 defaultType={healthDefaultType}
                 onClose={() => setHealthModalOpen(false)}
-                onSubmit={addHealthLog}
+                onSubmit={async (fd) => {
+                  await addHealthLog(fd);
+                  soundEngine.playSuccessChimeSound();
+                }}
                 onShowToast={showToast}
               />
               <AddCareModal
                 open={careModalOpen}
                 onClose={() => setCareModalOpen(false)}
-                onSubmit={addCareEvent}
+                onSubmit={async (data) => {
+                  await addCareEvent(data);
+                  soundEngine.playSuccessChimeSound();
+                }}
                 onShowToast={showToast}
               />
               <PhotoCompareModal
@@ -291,11 +309,30 @@ export function App() {
                 open={editPetOpen}
                 pet={pet}
                 onClose={() => setEditPetOpen(false)}
-                onSave={updatePet}
+                onSave={async (fd) => {
+                  await updatePet(fd);
+                  soundEngine.playSuccessChimeSound();
+                }}
                 onShowToast={showToast}
               />
             </>
-          ) : null}
+          ) : (
+            <PetHubPanel
+              mode="post-gate"
+              pets={pets}
+              activePetId={null}
+              soundEnabled={preferences.soundEnabled}
+              onToggleSound={toggleSound}
+              onSelectPet={async (id) => {
+                await selectPet(id);
+                setStage('deck');
+              }}
+              onCreatePet={createPet}
+              onDeletePet={deletePet}
+              onReturnToGate={() => setStage('gate')}
+              onShowToast={showToast}
+            />
+          )}
         </div>
       )}
 

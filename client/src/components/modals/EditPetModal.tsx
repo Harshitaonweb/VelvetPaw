@@ -73,8 +73,16 @@ export function EditPetModal({ open, pet, onClose, onSave, onShowToast }: EditPe
             <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="vp-input" />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 4 }}>Kind of Pet (Species)</label>
-            <input type="text" value={species} onChange={(e) => setSpecies(e.target.value)} className="vp-input" placeholder="Cat, Dog, Rabbit, Bird..." />
+            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 4 }}>
+              Kind of Pet (Species or Others)
+            </label>
+            <input
+              type="text"
+              value={species}
+              onChange={(e) => setSpecies(e.target.value)}
+              className="vp-input"
+              placeholder="Cat, Dog, Rabbit, Bird, or Other..."
+            />
           </div>
         </div>
 

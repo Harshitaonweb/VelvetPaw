@@ -9,8 +9,11 @@ import {
   WifiOff,
   ChevronDown,
   UserPlus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useDeckScroll } from '../../hooks/useDeckScroll';
+import { soundEngine } from '../../lib/soundEffects';
 import type { DeckPageMeta, Pet } from '../../types';
 import { StackedPageCard } from './StackedPageCard';
 import { PawNavDock } from './PawNavDock';
@@ -22,6 +25,8 @@ interface CardDeckContainerProps {
   onOpenPetHub: () => void;
   onQuickAction: (action: 'weight' | 'health' | 'care' | 'pet') => void;
   isOffline: boolean;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
   pet: Pet;
   petCount: number;
 }
@@ -33,6 +38,8 @@ export function CardDeckContainer({
   onOpenPetHub,
   onQuickAction,
   isOffline,
+  soundEnabled,
+  onToggleSound,
   pet,
   petCount,
 }: CardDeckContainerProps) {
@@ -97,7 +104,10 @@ export function CardDeckContainer({
         >
           <motion.button
             type="button"
-            onClick={onReturnToGate}
+            onClick={() => {
+              soundEngine.playGateReturnSound();
+              onReturnToGate();
+            }}
             whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
             whileTap={{ scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 500, damping: 30 }}
@@ -124,7 +134,10 @@ export function CardDeckContainer({
           {/* Pet Switcher Pill */}
           <motion.button
             type="button"
-            onClick={onOpenPetHub}
+            onClick={() => {
+              soundEngine.playTapPopSound();
+              onOpenPetHub();
+            }}
             whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
             whileTap={{ scale: 0.96 }}
             style={{
@@ -163,7 +176,10 @@ export function CardDeckContainer({
           {/* Direct + Add Pet Button */}
           <motion.button
             type="button"
-            onClick={onOpenPetHub}
+            onClick={() => {
+              soundEngine.playTapPopSound();
+              onOpenPetHub();
+            }}
             whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
             whileTap={{ scale: 0.96 }}
             style={{
@@ -204,13 +220,40 @@ export function CardDeckContainer({
           )}
         </div>
 
-        {/* Top-Right + Quick Log Speed-Dial */}
-        <div ref={menuRef} style={{ position: 'relative', pointerEvents: 'auto', flexShrink: 0 }}>
+        {/* Top-Right Sound Toggle + Quick Log Speed-Dial */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto', flexShrink: 0 }}>
           <motion.button
             type="button"
-            aria-label="Quick Log Menu"
-            aria-expanded={speedDialOpen}
-            onClick={() => setSpeedDialOpen((prev) => !prev)}
+            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            onClick={onToggleSound}
+            whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
+            whileTap={{ scale: 0.94 }}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: '50%',
+              background: 'rgba(255, 255, 255, 0.92)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: '0 4px 14px rgba(35, 31, 32, 0.06)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: soundEnabled ? 'var(--accent-coral)' : 'var(--ink-secondary)',
+            }}
+          >
+            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </motion.button>
+
+          <div ref={menuRef} style={{ position: 'relative' }}>
+            <motion.button
+              type="button"
+              aria-label="Quick Log Menu"
+              aria-expanded={speedDialOpen}
+              onClick={() => {
+                soundEngine.playTapPopSound();
+                setSpeedDialOpen((prev) => !prev);
+              }}
             whileHover={{ y: -2, scale: 1.03 }}
             whileTap={{ scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 500, damping: 28 }}
@@ -342,6 +385,7 @@ export function CardDeckContainer({
               </motion.div>
             )}
           </AnimatePresence>
+          </div>
         </div>
       </div>
 

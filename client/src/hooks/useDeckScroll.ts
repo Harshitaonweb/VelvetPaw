@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { soundEngine } from '../lib/soundEffects';
 
 export function useDeckScroll(
   containerRef: RefObject<HTMLDivElement | null>,
@@ -6,6 +7,7 @@ export function useDeckScroll(
   enabled: boolean
 ) {
   const [activePage, setActivePage] = useState(0);
+  const lastPageRef = useRef(0);
   const jumpingRef = useRef<{ target: number; expiresAt: number } | null>(null);
 
   useEffect(() => {
@@ -28,11 +30,14 @@ export function useDeckScroll(
 
       const idx = Math.round(el.scrollTop / h);
       const clamped = Math.max(0, Math.min(totalPages - 1, idx));
+      if (clamped !== lastPageRef.current) {
+        lastPageRef.current = clamped;
+        soundEngine.playCardSwipeSound();
+      }
       setActivePage(clamped);
     };
 
     el.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
     return () => el.removeEventListener('scroll', handleScroll);
   }, [containerRef, totalPages, enabled]);
 
@@ -42,6 +47,10 @@ export function useDeckScroll(
       if (!el) return;
       const clamped = Math.max(0, Math.min(totalPages - 1, index));
       const h = el.clientHeight || window.innerHeight;
+      if (clamped !== lastPageRef.current) {
+        lastPageRef.current = clamped;
+        soundEngine.playCardSwipeSound();
+      }
       jumpingRef.current = { target: clamped, expiresAt: Date.now() + 750 };
       setActivePage(clamped);
       el.scrollTo({
