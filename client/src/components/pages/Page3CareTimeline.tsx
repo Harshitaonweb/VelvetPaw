@@ -118,6 +118,13 @@ export function Page3CareTimeline({
       </div>
 
       {/* 2-Column Tactile Grid */}
+      <style>{`
+        @media (max-width: 820px) {
+          .care-cards-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
       <div
         className="vp-scroll care-cards-grid"
         style={{
@@ -125,20 +132,14 @@ export function Page3CareTimeline({
           gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
           gap: 16,
           overflowY: 'auto',
+          minHeight: 0,
           paddingRight: 4,
-          paddingTop: 4,
-          paddingBottom: 8,
+          paddingTop: 6,
+          paddingBottom: 14,
           flex: 1,
           alignContent: 'start',
         }}
       >
-        <style>{`
-          @media (max-width: 820px) {
-            .care-cards-grid {
-              grid-template-columns: 1fr !important;
-            }
-          }
-        `}</style>
 
         {careEvents.length === 0 && (
           <div
@@ -185,7 +186,6 @@ export function Page3CareTimeline({
           return (
             <motion.div
               key={ev.id}
-              layout
               onMouseEnter={() => setHoveredId(ev.id)}
               onMouseLeave={() => setHoveredId(null)}
               whileHover={{ y: -6 }}
@@ -206,6 +206,7 @@ export function Page3CareTimeline({
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: 14,
+                minHeight: 'fit-content',
                 transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
               }}
             >

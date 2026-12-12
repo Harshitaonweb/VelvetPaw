@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
-import type { DeckPageMeta, HealthLog, HealthLogType } from './types';
+import type { CareCategory, CareEvent, DeckPageMeta, HealthLog, HealthLogType } from './types';
 import { usePetApi } from './hooks/usePetApi';
 import { soundEngine } from './lib/soundEffects';
+import {
+  createLocalCareRecord,
+  createLocalDoseRecord,
+  createLocalHealthRecord,
+  createLocalWeightRecord,
+  fileToOptimizedDataUrl,
+} from './lib/localStore';
+import { createMochiSampleBundle, type SamplePetBundle } from './lib/sampleMochi';
 import { PawSplashGate } from './components/splash/PawSplashGate';
 import { CardDeckContainer } from './components/deck/CardDeckContainer';
 import { Page1Overview } from './components/pages/Page1Overview';
@@ -32,6 +40,7 @@ type AppStage = 'gate' | 'hub' | 'deck';
 
 export function App() {
   const [stage, setStage] = useState<AppStage>('gate');
+  const [sampleBundle, setSampleBundle] = useState<SamplePetBundle | null>(null);
   const [petHubModalOpen, setPetHubModalOpen] = useState(false);
   const [weightModalOpen, setWeightModalOpen] = useState(false);
   const [healthModalOpen, setHealthModalOpen] = useState(false);
@@ -94,6 +103,211 @@ export function App() {
     showToast(next ? 'Sound effects enabled' : 'Sound effects muted');
   }, [preferences.soundEnabled, updatePreferences, showToast]);
 
+  const launchSampleMode = useCallback(() => {
+    setSampleBundle(createMochiSampleBundle());
+    setPetHubModalOpen(false);
+    setStage('deck');
+    showToast("Opened Mochi's live sample care log");
+  }, [showToast]);
+
+  const exitSampleMode = useCallback(() => {
+    setSampleBundle(null);
+    setStage('hub');
+  }, []);
+
+  const isSampleMode = sampleBundle !== null;
+  const activePet = isSampleMode ? sampleBundle.pet : pet;
+  const activeWeights = isSampleMode ? sampleBundle.weights : weights;
+  const activeCareEvents = isSampleMode ? sampleBundle.careEvents : careEvents;
+  const activeHealthLogs = isSampleMode ? sampleBundle.healthLogs : healthLogs;
+
+  // Sample-aware interactive handlers (Sample Mode edits in memory only; Personal Mode persists in localStorage)
+  const handleAddWeight = async (data: { weight_kg: number; recorded_at?: string; note?: string | null }) => {
+    if (isSampleMode) {
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              weights: [...prev.weights, createLocalWeightRecord(prev.pet.id, data)],
+            }
+          : null
+      );
+      return;
+    }
+    await addWeight(data);
+  };
+
+  const handleUpdateWeight = async (
+    id: string,
+    data: { weight_kg?: number; recorded_at?: string; note?: string | null }
+  ) => {
+    if (isSampleMode) {
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              weights: prev.weights.map((w) =>
+                w.id === id
+                  ? {
+                      ...w,
+                      ...(data.weight_kg !== undefined
+                        ? { weight_kg: Number(data.weight_kg.toFixed(2)) }
+                        : {}),
+                      ...(data.note !== undefined ? { note: data.note } : {}),
+                    }
+                  : w
+              ),
+            }
+          : null
+      );
+      return;
+    }
+    await updateWeight(id, data);
+  };
+
+  const handleDeleteWeight = async (id: string) => {
+    if (isSampleMode) {
+      setSampleBundle((prev) =>
+        prev ? { ...prev, weights: prev.weights.filter((w) => w.id !== id) } : null
+      );
+      return;
+    }
+    await deleteWeight(id);
+  };
+
+  const handleAddCareEvent = async (data: {
+    category: CareCategory;
+    title: string;
+    date_given: string;
+    next_due_date?: string | null;
+    clinic_name?: string | null;
+    notes?: string | null;
+  }) => {
+    if (isSampleMode) {
+      setSampleBundle((prev) =>
+        prev
+          ? { ...prev, careEvents: [...prev.careEvents, createLocalCareRecord(prev.pet.id, data)] }
+          : null
+      );
+      return;
+    }
+    await addCareEvent(data);
+  };
+
+  const handleRollCareForward = async (ev: CareEvent) => {
+    if (isSampleMode) {
+      const today = new Date();
+      const nextDue = new Date(today);
+      nextDue.setDate(nextDue.getDate() + 90);
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              careEvents: prev.careEvents.map((c) =>
+                c.id === ev.id
+                  ? { ...c, date_given: today.toISOString(), next_due_date: nextDue.toISOString() }
+                  : c
+              ),
+            }
+          : null
+      );
+      return;
+    }
+    await rollCareEventForward(ev);
+  };
+
+  const handleDeleteCare = async (id: string) => {
+    if (isSampleMode) {
+      setSampleBundle((prev) =>
+        prev ? { ...prev, careEvents: prev.careEvents.filter((c) => c.id !== id) } : null
+      );
+      return;
+    }
+    await deleteCareEvent(id);
+  };
+
+  const handleAddHealthLog = async (payload: FormData) => {
+    if (isSampleMode) {
+      const logType = String(payload.get('log_type') ?? 'SYMPTOM') as HealthLogType;
+      const title = String(payload.get('title') ?? '').trim();
+      const detail = String(payload.get('dosage_or_detail') ?? '').trim() || null;
+      const frequency = String(payload.get('frequency') ?? '').trim() || null;
+      const isActiveMed = String(payload.get('is_active_med') ?? 'false') === 'true';
+      const photoFile = payload.get('photo');
+      const photoUrl =
+        photoFile instanceof File && photoFile.size > 0
+          ? await fileToOptimizedDataUrl(photoFile)
+          : null;
+
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              healthLogs: [
+                createLocalHealthRecord(prev.pet.id, {
+                  log_type: logType,
+                  title,
+                  dosage_or_detail: detail,
+                  frequency,
+                  is_active_med: isActiveMed,
+                  photo_url: photoUrl,
+                }),
+                ...prev.healthLogs,
+              ],
+            }
+          : null
+      );
+      return;
+    }
+    await addHealthLog(payload);
+  };
+
+  const handleGiveDose = async (healthLogId: string) => {
+    if (isSampleMode) {
+      const dose = createLocalDoseRecord(healthLogId, 'GIVEN');
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              healthLogs: prev.healthLogs.map((h) =>
+                h.id === healthLogId ? { ...h, doses: [dose, ...(h.doses ?? [])] } : h
+              ),
+            }
+          : null
+      );
+      return;
+    }
+    await giveDose(healthLogId);
+  };
+
+  const handleDeleteHealthLog = async (id: string) => {
+    if (isSampleMode) {
+      setSampleBundle((prev) =>
+        prev ? { ...prev, healthLogs: prev.healthLogs.filter((h) => h.id !== id) } : null
+      );
+      return;
+    }
+    await deleteHealthLog(id);
+  };
+
+  const handleUpdatePet = async (fd: FormData) => {
+    if (isSampleMode) {
+      const name = String(fd.get('name') ?? sampleBundle?.pet.name ?? 'Mochi').trim();
+      const species = String(fd.get('species') ?? 'Cat').trim();
+      const breed = String(fd.get('breed') ?? '').trim() || null;
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              pet: { ...prev.pet, name, species, breed },
+            }
+          : null
+      );
+      return;
+    }
+    await updatePet(fd);
+  };
+
   const openHealthModal = (type: HealthLogType = 'MEDICATION') => {
     soundEngine.playTapPopSound();
     setHealthDefaultType(type);
@@ -105,6 +319,7 @@ export function App() {
     if (action === 'weight') setWeightModalOpen(true);
     else if (action === 'health') openHealthModal('MEDICATION');
     else if (action === 'care') setCareModalOpen(true);
+    else if (isSampleMode) exitSampleMode();
     else setPetHubModalOpen(true);
   };
 
@@ -114,7 +329,10 @@ export function App() {
         <PawSplashGate
           soundEnabled={preferences.soundEnabled}
           onToggleSound={toggleSound}
-          onUnlock={() => setStage('hub')}
+          onUnlock={() => {
+            setSampleBundle(null);
+            setStage('hub');
+          }}
         />
       )}
 
@@ -126,11 +344,16 @@ export function App() {
           soundEnabled={preferences.soundEnabled}
           onToggleSound={toggleSound}
           onSelectPet={async (id) => {
+            setSampleBundle(null);
             await selectPet(id);
             setStage('deck');
           }}
-          onCreatePet={createPet}
+          onCreatePet={async (fd) => {
+            setSampleBundle(null);
+            return createPet(fd);
+          }}
           onDeletePet={deletePet}
+          onLaunchSample={launchSampleMode}
           onReturnToGate={() => setStage('gate')}
           onShowToast={showToast}
         />
@@ -138,26 +361,31 @@ export function App() {
 
       {stage === 'deck' && (
         <div>
-          {pet ? (
+          {activePet ? (
             <>
               <CardDeckContainer
                 pages={DECK_PAGES}
-                pet={pet}
+                pet={activePet}
                 petCount={pets.length}
                 isOffline={isOffline}
+                isSampleMode={isSampleMode}
+                onExitSample={exitSampleMode}
                 soundEnabled={preferences.soundEnabled}
                 onToggleSound={toggleSound}
-                onReturnToGate={() => setStage('gate')}
+                onReturnToGate={() => {
+                  setSampleBundle(null);
+                  setStage('gate');
+                }}
                 onOpenPetHub={() => setPetHubModalOpen(true)}
                 onQuickAction={handleQuickAction}
                 renderPage={(pageIndex, scrollToPage) => {
                   if (pageIndex === 0) {
                     return (
                       <Page1Overview
-                        pet={pet}
-                        weights={weights}
-                        careEvents={careEvents}
-                        healthLogs={healthLogs}
+                        pet={activePet}
+                        weights={activeWeights}
+                        careEvents={activeCareEvents}
+                        healthLogs={activeHealthLogs}
                         onJumpToPage={scrollToPage}
                         onOpenLogWeight={() => {
                           soundEngine.playTapPopSound();
@@ -175,14 +403,14 @@ export function App() {
                   if (pageIndex === 1) {
                     return (
                       <Page2WeightTrend
-                        pet={pet}
-                        weights={weights}
+                        pet={activePet}
+                        weights={activeWeights}
                         onOpenLogWeight={() => {
                           soundEngine.playTapPopSound();
                           setWeightModalOpen(true);
                         }}
-                        onUpdateWeight={updateWeight}
-                        onDeleteWeight={deleteWeight}
+                        onUpdateWeight={handleUpdateWeight}
+                        onDeleteWeight={handleDeleteWeight}
                         onShowToast={showToast}
                       />
                     );
@@ -190,13 +418,13 @@ export function App() {
                   if (pageIndex === 2) {
                     return (
                       <Page3CareTimeline
-                        careEvents={careEvents}
+                        careEvents={activeCareEvents}
                         onOpenAddCare={() => {
                           soundEngine.playTapPopSound();
                           setCareModalOpen(true);
                         }}
-                        onRollForward={rollCareEventForward}
-                        onDeleteCare={deleteCareEvent}
+                        onRollForward={handleRollCareForward}
+                        onDeleteCare={handleDeleteCare}
                         onShowToast={showToast}
                       />
                     );
@@ -204,10 +432,10 @@ export function App() {
                   if (pageIndex === 3) {
                     return (
                       <Page4HealthJournal
-                        healthLogs={healthLogs}
+                        healthLogs={activeHealthLogs}
                         onOpenLogHealth={openHealthModal}
-                        onGiveDose={giveDose}
-                        onDeleteHealthLog={deleteHealthLog}
+                        onGiveDose={handleGiveDose}
+                        onDeleteHealthLog={handleDeleteHealthLog}
                         onOpenPhotoCompare={(initialLog, photoLogs) => {
                           soundEngine.playTapPopSound();
                           setCompareState({ open: true, initialLog, photoLogs });
@@ -218,10 +446,10 @@ export function App() {
                   }
                   return (
                     <Page5VetSummary
-                      pet={pet}
-                      weights={weights}
-                      careEvents={careEvents}
-                      healthLogs={healthLogs}
+                      pet={activePet}
+                      weights={activeWeights}
+                      careEvents={activeCareEvents}
+                      healthLogs={activeHealthLogs}
                       includeWeightChart={preferences.includeWeightChart}
                       setIncludeWeightChart={(v) => updatePreferences({ includeWeightChart: v })}
                       includeVaccines={preferences.includeVaccines}
@@ -229,6 +457,10 @@ export function App() {
                       includeSymptoms={preferences.includeSymptoms}
                       setIncludeSymptoms={(v) => updatePreferences({ includeSymptoms: v })}
                       onImportBackup={async (json) => {
+                        if (isSampleMode) {
+                          showToast('Exit Sample Mode to restore backup into your saved pet');
+                          return;
+                        }
                         await importBackup(json);
                         soundEngine.playSuccessChimeSound();
                       }}
@@ -240,10 +472,10 @@ export function App() {
 
               {/* Dedicated Top-Level Print Sheet (outside .deck-scroll-container) */}
               <VetPrintSheet
-                pet={pet}
-                weights={weights}
-                careEvents={careEvents}
-                healthLogs={healthLogs}
+                pet={activePet}
+                weights={activeWeights}
+                careEvents={activeCareEvents}
+                healthLogs={activeHealthLogs}
                 includeWeightChart={preferences.includeWeightChart}
                 includeVaccines={preferences.includeVaccines}
                 includeSymptoms={preferences.includeSymptoms}
@@ -253,19 +485,24 @@ export function App() {
               <ModalShell
                 open={petHubModalOpen}
                 onClose={() => setPetHubModalOpen(false)}
-                title="Switch or Add Pet"
-                maxWidth={960}
+                title="Switch Pet, Add New, or Open Sample Guide"
+                maxWidth={980}
               >
                 <PetHubPanel
                   mode="modal"
                   pets={pets}
-                  activePetId={pet.id}
+                  activePetId={pet?.id ?? null}
                   onSelectPet={async (id) => {
+                    setSampleBundle(null);
                     await selectPet(id);
                     setPetHubModalOpen(false);
                   }}
-                  onCreatePet={createPet}
+                  onCreatePet={async (fd) => {
+                    setSampleBundle(null);
+                    return createPet(fd);
+                  }}
                   onDeletePet={deletePet}
+                  onLaunchSample={launchSampleMode}
                   onClose={() => setPetHubModalOpen(false)}
                   onShowToast={showToast}
                 />
@@ -275,7 +512,7 @@ export function App() {
                 open={weightModalOpen}
                 onClose={() => setWeightModalOpen(false)}
                 onSubmit={async (data) => {
-                  await addWeight(data);
+                  await handleAddWeight(data);
                   soundEngine.playSuccessChimeSound();
                 }}
                 onShowToast={showToast}
@@ -285,7 +522,7 @@ export function App() {
                 defaultType={healthDefaultType}
                 onClose={() => setHealthModalOpen(false)}
                 onSubmit={async (fd) => {
-                  await addHealthLog(fd);
+                  await handleAddHealthLog(fd);
                   soundEngine.playSuccessChimeSound();
                 }}
                 onShowToast={showToast}
@@ -294,7 +531,7 @@ export function App() {
                 open={careModalOpen}
                 onClose={() => setCareModalOpen(false)}
                 onSubmit={async (data) => {
-                  await addCareEvent(data);
+                  await handleAddCareEvent(data);
                   soundEngine.playSuccessChimeSound();
                 }}
                 onShowToast={showToast}
@@ -307,10 +544,10 @@ export function App() {
               />
               <EditPetModal
                 open={editPetOpen}
-                pet={pet}
+                pet={activePet}
                 onClose={() => setEditPetOpen(false)}
                 onSave={async (fd) => {
-                  await updatePet(fd);
+                  await handleUpdatePet(fd);
                   soundEngine.playSuccessChimeSound();
                 }}
                 onShowToast={showToast}
@@ -324,11 +561,16 @@ export function App() {
               soundEnabled={preferences.soundEnabled}
               onToggleSound={toggleSound}
               onSelectPet={async (id) => {
+                setSampleBundle(null);
                 await selectPet(id);
                 setStage('deck');
               }}
-              onCreatePet={createPet}
+              onCreatePet={async (fd) => {
+                setSampleBundle(null);
+                return createPet(fd);
+              }}
               onDeletePet={deletePet}
+              onLaunchSample={launchSampleMode}
               onReturnToGate={() => setStage('gate')}
               onShowToast={showToast}
             />

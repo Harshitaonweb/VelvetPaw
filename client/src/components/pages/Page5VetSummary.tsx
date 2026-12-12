@@ -189,6 +189,13 @@ export function Page5VetSummary({
       </div>
 
       {/* Main Split: Controls + Live Clinical Sheet Preview */}
+      <style>{`
+        @media (max-width: 960px) {
+          .vet-split-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
       <div
         className="vet-split-grid"
         style={{
@@ -199,13 +206,6 @@ export function Page5VetSummary({
           minHeight: 0,
         }}
       >
-        <style>{`
-          @media (max-width: 960px) {
-            .vet-split-grid {
-              grid-template-columns: 1fr !important;
-            }
-          }
-        `}</style>
 
         {/* Left Controls */}
         <div
@@ -340,9 +340,17 @@ export function Page5VetSummary({
                   </div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={weights6m}>
+                    <LineChart data={weights6m} margin={{ top: 8, right: 14, left: 4, bottom: 2 }}>
                       <XAxis dataKey="dateLabel" tick={{ fontSize: 10, fill: '#6B625B' }} />
-                      <YAxis domain={['dataMin - 0.2', 'dataMax + 0.2']} tick={{ fontSize: 10, fill: '#6B625B' }} width={36} />
+                      <YAxis
+                        domain={[
+                          (min: number) => Math.floor((min - 0.2) * 10) / 10,
+                          (max: number) => Math.ceil((max + 0.2) * 10) / 10,
+                        ]}
+                        tickFormatter={(v: number) => `${v.toFixed(1)}`}
+                        tick={{ fontSize: 10, fill: '#6B625B', fontFamily: 'JetBrains Mono' }}
+                        width={42}
+                      />
                       {pet.target_weight_min_kg != null && pet.target_weight_max_kg != null && (
                         <ReferenceArea
                           y1={pet.target_weight_min_kg}

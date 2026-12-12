@@ -6,6 +6,7 @@ import { formatAgeFromDob, toInputDate } from '../../lib/dateUtils';
 import { getPetAvatarSrc } from '../../lib/petAvatar';
 import { soundEngine } from '../../lib/soundEffects';
 import { MagneticButton } from '../ui/MagneticButton';
+import { HowToUseSampleSection } from './HowToUseSampleSection';
 
 interface PetHubPanelProps {
   mode: 'post-gate' | 'modal';
@@ -16,6 +17,7 @@ interface PetHubPanelProps {
   onSelectPet: (petId: string) => void;
   onCreatePet: (formData: FormData) => Promise<Pet>;
   onDeletePet?: (petId: string) => Promise<void>;
+  onLaunchSample: () => void;
   onReturnToGate?: () => void;
   onClose?: () => void;
   onShowToast: (msg: string) => void;
@@ -32,6 +34,7 @@ export function PetHubPanel({
   onSelectPet,
   onCreatePet,
   onDeletePet,
+  onLaunchSample,
   onReturnToGate,
   onClose,
   onShowToast,
@@ -120,24 +123,21 @@ export function PetHubPanel({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: mode === 'post-gate' ? 'center' : 'flex-start',
-        padding: mode === 'post-gate' ? '24px' : 0,
+        justifyContent: 'flex-start',
+        padding: mode === 'post-gate' ? '22px 24px 36px' : 0,
       }}
       className="vp-scroll"
     >
-      {/* Top Bar in Post-Gate Mode */}
+      {/* Top Bar in Post-Gate Mode (in-flow so scrolling never overlaps inputs) */}
       {mode === 'post-gate' && onReturnToGate && (
         <div
           style={{
-            position: 'fixed',
-            top: 22,
-            left: 26,
-            right: 26,
-            zIndex: 20,
+            width: '100%',
+            maxWidth: 1020,
+            marginBottom: 14,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            pointerEvents: 'none',
           }}
         >
           <motion.button
@@ -249,6 +249,13 @@ export function PetHubPanel({
         )}
 
         {/* Two-Column Split: Existing Pets + Add Pet Form */}
+        <style>{`
+          @media (max-width: 820px) {
+            .pet-hub-grid {
+              grid-template-columns: 1fr !important;
+            }
+          }
+        `}</style>
         <div
           className="pet-hub-grid"
           style={{
@@ -258,13 +265,6 @@ export function PetHubPanel({
             alignItems: 'start',
           }}
         >
-          <style>{`
-            @media (max-width: 820px) {
-              .pet-hub-grid {
-                grid-template-columns: 1fr !important;
-              }
-            }
-          `}</style>
 
           {/* Left: Existing Pets List */}
           {pets.length > 0 && (
@@ -688,6 +688,8 @@ export function PetHubPanel({
             </div>
           </form>
         </div>
+
+        <HowToUseSampleSection onLaunchSample={onLaunchSample} compact={mode === 'modal'} />
       </motion.div>
     </div>
   );

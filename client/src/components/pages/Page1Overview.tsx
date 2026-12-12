@@ -82,6 +82,21 @@ export function Page1Overview({
       }}
     >
       {/* Hero Grid */}
+      <style>{`
+        @media (max-width: 860px) {
+          .overview-hero-grid {
+            grid-template-columns: 1fr !important;
+            gap: 20px !important;
+            text-align: center;
+          }
+          .overview-meta-row, .overview-actions-row {
+            justify-content: center !important;
+          }
+          .overview-kpi-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
       <div
         style={{
           display: 'grid',
@@ -92,21 +107,6 @@ export function Page1Overview({
         }}
         className="overview-hero-grid"
       >
-        <style>{`
-          @media (max-width: 860px) {
-            .overview-hero-grid {
-              grid-template-columns: 1fr !important;
-              gap: 20px !important;
-              text-align: center;
-            }
-            .overview-meta-row, .overview-actions-row {
-              justify-content: center !important;
-            }
-            .overview-kpi-grid {
-              grid-template-columns: 1fr !important;
-            }
-          }
-        `}</style>
 
         {/* Left: Circular Pet Portrait with Wiggling SVG Cat Ears */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>

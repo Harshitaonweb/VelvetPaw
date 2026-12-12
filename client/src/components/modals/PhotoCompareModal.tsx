@@ -31,6 +31,30 @@ export function PhotoCompareModal({
     if (!open || chronological.length === 0) return;
     setSliderPct(50);
     if (initialLog) {
+      // Prefer pairing same-topic logs using whole-word overlap (avoiding e.g. "ear" matching "tearfulness")
+      const stopWords = new Set(['day', 'the', 'and', 'for', 'mild', 'check', 'follow', 'up', 'left', 'right']);
+      const getWords = (text: string) =>
+        (text.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => w.length >= 3 && !stopWords.has(w));
+      const targetWords = new Set(getWords(initialLog.title));
+
+      const scoredPartners = chronological
+        .filter((l) => l.id !== initialLog.id)
+        .map((l) => ({
+          log: l,
+          score: getWords(l.title).filter((w) => targetWords.has(w)).length,
+        }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score);
+
+      if (scoredPartners.length > 0) {
+        const partner = scoredPartners[0].log;
+        const partnerEarlier =
+          new Date(partner.logged_at).getTime() <= new Date(initialLog.logged_at).getTime();
+        setBeforeId(partnerEarlier ? partner.id : initialLog.id);
+        setAfterId(partnerEarlier ? initialLog.id : partner.id);
+        return;
+      }
+
       const idx = chronological.findIndex((l) => l.id === initialLog.id);
       if (idx > 0) {
         setBeforeId(chronological[idx - 1].id);
@@ -124,7 +148,7 @@ export function PhotoCompareModal({
             style={{
               position: 'relative',
               width: '100%',
-              height: 320,
+              aspectRatio: '480 / 340',
               borderRadius: '18px',
               overflow: 'hidden',
               border: '1.5px solid var(--border-subtle)',
@@ -144,7 +168,7 @@ export function PhotoCompareModal({
                 inset: 0,
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
+                objectFit: 'contain',
               }}
             />
 
@@ -163,7 +187,7 @@ export function PhotoCompareModal({
                 style={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
+                  objectFit: 'contain',
                 }}
               />
             </div>

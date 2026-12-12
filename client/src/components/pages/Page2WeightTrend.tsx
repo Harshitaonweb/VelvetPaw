@@ -299,6 +299,13 @@ export function Page2WeightTrend({
       </AnimatePresence>
 
       {/* Main Split: Recharts Canvas + Interactive History List */}
+      <style>{`
+        @media (max-width: 960px) {
+          .weight-split-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
       <div
         className="weight-split-grid"
         style={{
@@ -309,13 +316,6 @@ export function Page2WeightTrend({
           minHeight: 0,
         }}
       >
-        <style>{`
-          @media (max-width: 960px) {
-            .weight-split-grid {
-              grid-template-columns: 1fr !important;
-            }
-          }
-        `}</style>
 
         {/* Chart Panel */}
         <div
@@ -393,7 +393,7 @@ export function Page2WeightTrend({
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 14, right: 16, left: 4, bottom: 4 }}>
+              <AreaChart data={chartData} margin={{ top: 14, right: 28, left: 4, bottom: 4 }}>
                 <defs>
                   <linearGradient id="velvetWeightGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#E87A5D" stopOpacity={0.28} />

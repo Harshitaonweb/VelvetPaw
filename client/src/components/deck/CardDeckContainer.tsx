@@ -11,6 +11,8 @@ import {
   UserPlus,
   Volume2,
   VolumeX,
+  BookOpen,
+  Sparkles,
 } from 'lucide-react';
 import { useDeckScroll } from '../../hooks/useDeckScroll';
 import { soundEngine } from '../../lib/soundEffects';
@@ -25,6 +27,8 @@ interface CardDeckContainerProps {
   onOpenPetHub: () => void;
   onQuickAction: (action: 'weight' | 'health' | 'care' | 'pet') => void;
   isOffline: boolean;
+  isSampleMode?: boolean;
+  onExitSample?: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   pet: Pet;
@@ -38,6 +42,8 @@ export function CardDeckContainer({
   onOpenPetHub,
   onQuickAction,
   isOffline,
+  isSampleMode = false,
+  onExitSample,
   soundEnabled,
   onToggleSound,
   pet,
@@ -131,74 +137,158 @@ export function CardDeckContainer({
             <span>Return to Paw Gate</span>
           </motion.button>
 
-          {/* Pet Switcher Pill */}
-          <motion.button
-            type="button"
-            onClick={() => {
-              soundEngine.playTapPopSound();
-              onOpenPetHub();
-            }}
-            whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
-            whileTap={{ scale: 0.96 }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              color: 'var(--ink-primary)',
-              background: 'rgba(243, 236, 225, 0.92)',
-              padding: '7px 13px',
-              borderRadius: '999px',
-              border: '1px solid var(--border-subtle)',
-              backdropFilter: 'blur(8px)',
-              cursor: 'pointer',
-            }}
-          >
-            <span>
-              {pet.name} · <span style={{ textTransform: 'capitalize', color: 'var(--ink-secondary)' }}>{pet.species}</span>
-            </span>
-            <span
-              className="font-mono-num"
-              style={{
-                fontSize: '0.7rem',
-                background: '#FFFFFF',
-                padding: '1px 6px',
-                borderRadius: '999px',
-                color: 'var(--accent-coral)',
-              }}
-            >
-              {petCount}
-            </span>
-            <ChevronDown size={14} color="var(--ink-secondary)" />
-          </motion.button>
+          {/* Pet Switcher Pill OR Sample Mode Banner */}
+          {isSampleMode ? (
+            <>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  color: 'var(--accent-sage)',
+                  background: 'var(--accent-sage-soft)',
+                  padding: '7px 13px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(91, 140, 122, 0.3)',
+                  backdropFilter: 'blur(8px)',
+                }}
+              >
+                <Sparkles size={14} />
+                <span>Sample Mode · {pet.name} (Demo)</span>
+              </span>
 
-          {/* Direct + Add Pet Button */}
-          <motion.button
-            type="button"
-            onClick={() => {
-              soundEngine.playTapPopSound();
-              onOpenPetHub();
-            }}
-            whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
-            whileTap={{ scale: 0.96 }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '7px 12px',
-              borderRadius: '999px',
-              background: 'rgba(255, 255, 255, 0.9)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--accent-coral)',
-              fontSize: '0.79rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            <UserPlus size={14} />
-            <span>+ Add Pet</span>
-          </motion.button>
+              {onExitSample && (
+                <motion.button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playTapPopSound();
+                    onExitSample();
+                  }}
+                  whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
+                  whileTap={{ scale: 0.96 }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '7px 13px',
+                    borderRadius: '999px',
+                    background: 'rgba(255, 255, 255, 0.94)',
+                    border: '1.5px solid var(--accent-coral)',
+                    color: 'var(--accent-coral)',
+                    fontSize: '0.79rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <UserPlus size={14} />
+                  <span>Exit Sample &amp; Add Your Pet</span>
+                </motion.button>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Pet Switcher Pill */}
+              <motion.button
+                type="button"
+                onClick={() => {
+                  soundEngine.playTapPopSound();
+                  onOpenPetHub();
+                }}
+                whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
+                whileTap={{ scale: 0.96 }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  color: 'var(--ink-primary)',
+                  background: 'rgba(243, 236, 225, 0.92)',
+                  padding: '7px 13px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--border-subtle)',
+                  backdropFilter: 'blur(8px)',
+                  cursor: 'pointer',
+                }}
+              >
+                <span>
+                  {pet.name} ·{' '}
+                  <span style={{ textTransform: 'capitalize', color: 'var(--ink-secondary)' }}>
+                    {pet.species}
+                  </span>
+                </span>
+                <span
+                  className="font-mono-num"
+                  style={{
+                    fontSize: '0.7rem',
+                    background: '#FFFFFF',
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    color: 'var(--accent-coral)',
+                  }}
+                >
+                  {petCount}
+                </span>
+                <ChevronDown size={14} color="var(--ink-secondary)" />
+              </motion.button>
+
+              {/* Direct + Add Pet Button */}
+              <motion.button
+                type="button"
+                onClick={() => {
+                  soundEngine.playTapPopSound();
+                  onOpenPetHub();
+                }}
+                whileHover={{ y: -2, borderColor: 'var(--accent-coral)' }}
+                whileTap={{ scale: 0.96 }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(255, 255, 255, 0.9)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--accent-coral)',
+                  fontSize: '0.79rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <UserPlus size={14} />
+                <span>+ Add Pet</span>
+              </motion.button>
+
+              {/* Guide & Sample Launcher */}
+              <motion.button
+                type="button"
+                onClick={() => {
+                  soundEngine.playTapPopSound();
+                  onOpenPetHub();
+                }}
+                whileHover={{ y: -2, borderColor: 'var(--accent-sage)' }}
+                whileTap={{ scale: 0.96 }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(255, 255, 255, 0.9)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--accent-sage)',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <BookOpen size={13} />
+                <span>Sample &amp; Guide</span>
+              </motion.button>
+            </>
+          )}
 
           {isOffline && (
             <span
