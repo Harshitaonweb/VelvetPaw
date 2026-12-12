@@ -1,11 +1,13 @@
 import type {
   CareCategory,
   CareEvent,
+  DocumentCategory,
   DoseStatus,
   HealthLog,
   HealthLogType,
   MedicationDose,
   Pet,
+  PetDocument,
   WeightLog,
 } from '../types';
 
@@ -25,6 +27,7 @@ export interface VelvetPawLocalStore {
   weights: WeightLog[];
   careEvents: CareEvent[];
   healthLogs: HealthLog[];
+  documents: PetDocument[];
   preferences: VelvetPawPreferences;
 }
 
@@ -42,6 +45,7 @@ const EMPTY_STORE: VelvetPawLocalStore = {
   weights: [],
   careEvents: [],
   healthLogs: [],
+  documents: [],
   preferences: DEFAULT_PREFERENCES,
 };
 
@@ -70,6 +74,7 @@ export function loadLocalStore(): VelvetPawLocalStore {
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       careEvents: Array.isArray(parsed.careEvents) ? parsed.careEvents : [],
       healthLogs: Array.isArray(parsed.healthLogs) ? parsed.healthLogs : [],
+      documents: Array.isArray(parsed.documents) ? parsed.documents : [],
       preferences: {
         ...DEFAULT_PREFERENCES,
         ...(parsed.preferences ?? {}),
@@ -250,5 +255,27 @@ export function createLocalDoseRecord(healthLogId: string, status: DoseStatus = 
     health_log_id: healthLogId,
     administered_at: new Date().toISOString(),
     status,
+  };
+}
+
+export function createLocalDocumentRecord(
+  petId: string,
+  input: {
+    file_name: string;
+    doc_category: DocumentCategory;
+    file_url: string;
+    extracted_text: string;
+    auto_logged_count: number;
+  }
+): PetDocument {
+  return {
+    id: createUuid(),
+    pet_id: petId,
+    file_name: input.file_name,
+    doc_category: input.doc_category,
+    file_url: input.file_url,
+    extracted_text: input.extracted_text,
+    auto_logged_count: input.auto_logged_count,
+    uploaded_at: new Date().toISOString(),
   };
 }

@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
-import type { CareCategory, CareEvent, DeckPageMeta, HealthLog, HealthLogType } from './types';
+import type {
+  CareCategory,
+  CareEvent,
+  DeckPageMeta,
+  DocumentCategory,
+  HealthLog,
+  HealthLogType,
+  PetDocument,
+} from './types';
 import { usePetApi } from './hooks/usePetApi';
 import { soundEngine } from './lib/soundEffects';
 import {
   createLocalCareRecord,
+  createLocalDocumentRecord,
   createLocalDoseRecord,
   createLocalHealthRecord,
   createLocalWeightRecord,
@@ -24,6 +33,7 @@ import { LogHealthModal } from './components/modals/LogHealthModal';
 import { AddCareModal } from './components/modals/AddCareModal';
 import { PhotoCompareModal } from './components/modals/PhotoCompareModal';
 import { EditPetModal } from './components/modals/EditPetModal';
+import { DocumentScannerModal } from './components/modals/DocumentScannerModal';
 import { ModalShell } from './components/modals/ModalShell';
 import { PetHubPanel } from './components/modals/PetHubPanel';
 import { PawToast } from './components/ui/PawToast';
@@ -46,6 +56,8 @@ export function App() {
   const [healthModalOpen, setHealthModalOpen] = useState(false);
   const [healthDefaultType, setHealthDefaultType] = useState<HealthLogType>('MEDICATION');
   const [careModalOpen, setCareModalOpen] = useState(false);
+  const [docScannerOpen, setDocScannerOpen] = useState(false);
+  const [sampleDocuments, setSampleDocuments] = useState<PetDocument[]>([]);
   const [editPetOpen, setEditPetOpen] = useState(false);
   const [compareState, setCompareState] = useState<{
     open: boolean;
@@ -70,6 +82,7 @@ export function App() {
     weights,
     careEvents,
     healthLogs,
+    documents,
     preferences,
     isOffline,
     updatePreferences,
@@ -87,6 +100,8 @@ export function App() {
     deleteHealthLog,
     updatePet,
     importBackup,
+    applyScannedDocument,
+    deleteDocument,
   } = usePetApi();
 
   useEffect(() => {
@@ -105,6 +120,7 @@ export function App() {
 
   const launchSampleMode = useCallback(() => {
     setSampleBundle(createMochiSampleBundle());
+    setSampleDocuments([]);
     setPetHubModalOpen(false);
     setStage('deck');
     showToast("Opened Mochi's live sample care log");
@@ -112,6 +128,7 @@ export function App() {
 
   const exitSampleMode = useCallback(() => {
     setSampleBundle(null);
+    setSampleDocuments([]);
     setStage('hub');
   }, []);
 
@@ -120,6 +137,7 @@ export function App() {
   const activeWeights = isSampleMode ? sampleBundle.weights : weights;
   const activeCareEvents = isSampleMode ? sampleBundle.careEvents : careEvents;
   const activeHealthLogs = isSampleMode ? sampleBundle.healthLogs : healthLogs;
+  const activeDocuments = isSampleMode ? sampleDocuments : documents;
 
   // Sample-aware interactive handlers (Sample Mode edits in memory only; Personal Mode persists in localStorage)
   const handleAddWeight = async (data: { weight_kg: number; recorded_at?: string; note?: string | null }) => {
@@ -308,17 +326,92 @@ export function App() {
     await updatePet(fd);
   };
 
+  const handleApplyDocument = async (input: {
+    fileName: string;
+    docCategory: DocumentCategory;
+    fileUrl: string;
+    extractedText: string;
+    microchipId: string | null;
+    weights: Array<{ weight_kg: number; recorded_at?: string; note?: string | null }>;
+    careEvents: Array<{
+      category: CareCategory;
+      title: string;
+      date_given: string;
+      next_due_date?: string | null;
+      clinic_name?: string | null;
+      notes?: string | null;
+    }>;
+    healthLogs: Array<{
+      log_type: HealthLogType;
+      title: string;
+      dosage_or_detail?: string | null;
+      frequency?: string | null;
+      is_active_med: boolean;
+      attach_doc_photo?: boolean;
+    }>;
+  }) => {
+    if (isSampleMode) {
+      const petId = sampleBundle!.pet.id;
+      const newW = input.weights.map((w) => createLocalWeightRecord(petId, w));
+      const newC = input.careEvents.map((c) => createLocalCareRecord(petId, c));
+      const newH = input.healthLogs.map((h) =>
+        createLocalHealthRecord(petId, {
+          log_type: h.log_type,
+          title: h.title,
+          dosage_or_detail: h.dosage_or_detail ?? null,
+          frequency: h.frequency ?? null,
+          is_active_med: h.is_active_med,
+          photo_url:
+            h.attach_doc_photo && input.fileUrl.startsWith('data:image/') ? input.fileUrl : null,
+        })
+      );
+      const count = newW.length + newC.length + newH.length + (input.microchipId ? 1 : 0);
+      setSampleBundle((prev) =>
+        prev
+          ? {
+              ...prev,
+              pet: input.microchipId ? { ...prev.pet, microchip_id: input.microchipId } : prev.pet,
+              weights: [...prev.weights, ...newW],
+              careEvents: [...prev.careEvents, ...newC],
+              healthLogs: [...newH, ...prev.healthLogs],
+            }
+          : null
+      );
+      setSampleDocuments((prev) => [
+        createLocalDocumentRecord(petId, {
+          file_name: input.fileName,
+          doc_category: input.docCategory,
+          file_url: input.fileUrl,
+          extracted_text: input.extractedText,
+          auto_logged_count: count,
+        }),
+        ...prev,
+      ]);
+      return count;
+    }
+    return applyScannedDocument(input);
+  };
+
+  const handleDeleteDocument = async (id: string) => {
+    if (isSampleMode) {
+      setSampleDocuments((prev) => prev.filter((d) => d.id !== id));
+      return;
+    }
+    await deleteDocument(id);
+  };
+
   const openHealthModal = (type: HealthLogType = 'MEDICATION') => {
     soundEngine.playTapPopSound();
     setHealthDefaultType(type);
     setHealthModalOpen(true);
   };
 
-  const handleQuickAction = (action: 'weight' | 'health' | 'care' | 'pet') => {
+  const handleQuickAction = (action: 'weight' | 'health' | 'care' | 'doc' | 'pet') => {
     soundEngine.playTapPopSound();
     if (action === 'weight') setWeightModalOpen(true);
     else if (action === 'health') openHealthModal('MEDICATION');
     else if (action === 'care') setCareModalOpen(true);
+    else if (action === 'doc') setDocScannerOpen(true);
     else if (isSampleMode) exitSampleMode();
     else setPetHubModalOpen(true);
   };
@@ -386,12 +479,17 @@ export function App() {
                         weights={activeWeights}
                         careEvents={activeCareEvents}
                         healthLogs={activeHealthLogs}
+                        documentsCount={activeDocuments.length}
                         onJumpToPage={scrollToPage}
                         onOpenLogWeight={() => {
                           soundEngine.playTapPopSound();
                           setWeightModalOpen(true);
                         }}
                         onOpenLogHealth={openHealthModal}
+                        onOpenDocScanner={() => {
+                          soundEngine.playTapPopSound();
+                          setDocScannerOpen(true);
+                        }}
                         onOpenEditPet={() => {
                           soundEngine.playTapPopSound();
                           setEditPetOpen(true);
@@ -550,6 +648,15 @@ export function App() {
                   await handleUpdatePet(fd);
                   soundEngine.playSuccessChimeSound();
                 }}
+                onShowToast={showToast}
+              />
+              <DocumentScannerModal
+                open={docScannerOpen}
+                pet={activePet}
+                documents={activeDocuments}
+                onClose={() => setDocScannerOpen(false)}
+                onApplyDocument={handleApplyDocument}
+                onDeleteDocument={handleDeleteDocument}
                 onShowToast={showToast}
               />
             </>

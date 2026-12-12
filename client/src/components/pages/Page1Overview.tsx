@@ -10,6 +10,7 @@ import {
   Sparkles,
   ChevronDown,
   Pencil,
+  ScanLine,
 } from 'lucide-react';
 import type { CareEvent, HealthLog, Pet, WeightLog } from '../../types';
 import { daysUntil, formatAgeFromDob, formatShortDate } from '../../lib/dateUtils';
@@ -24,9 +25,11 @@ interface Page1OverviewProps {
   weights: WeightLog[];
   careEvents: CareEvent[];
   healthLogs: HealthLog[];
+  documentsCount: number;
   onJumpToPage: (index: number) => void;
   onOpenLogWeight: () => void;
   onOpenLogHealth: (defaultType?: 'MEDICATION' | 'SYMPTOM' | 'DIET') => void;
+  onOpenDocScanner: () => void;
   onOpenEditPet: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -36,9 +39,11 @@ export function Page1Overview({
   weights,
   careEvents,
   healthLogs,
+  documentsCount,
   onJumpToPage,
   onOpenLogWeight,
   onOpenLogHealth,
+  onOpenDocScanner,
   onOpenEditPet,
   onShowToast,
 }: Page1OverviewProps) {
@@ -544,6 +549,12 @@ export function Page1Overview({
             <MagneticButton variant="sage" onClick={() => onOpenLogHealth('MEDICATION')}>
               <Pill size={16} />
               <span>+ Log Dose</span>
+            </MagneticButton>
+            <MagneticButton variant="secondary" onClick={onOpenDocScanner}>
+              <ScanLine size={16} color="var(--accent-coral)" />
+              <span>
+                Scan / Upload Docs{documentsCount > 0 ? ` (${documentsCount})` : ''}
+              </span>
             </MagneticButton>
             <MagneticButton variant="secondary" onClick={() => onJumpToPage(4)}>
               <FileText size={16} />

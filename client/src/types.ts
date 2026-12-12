@@ -2,6 +2,18 @@ export type CareCategory = 'VACCINE' | 'DEWORMING' | 'FLEA_TICK' | 'VET_VISIT';
 export type HealthLogType = 'MEDICATION' | 'SYMPTOM' | 'DIET';
 export type DoseStatus = 'GIVEN' | 'SKIPPED';
 export type WeightRange = '1M' | '3M' | '6M' | '1Y' | 'ALL';
+export type DocumentCategory = 'VACCINE_CARD' | 'PRESCRIPTION' | 'VET_REPORT' | 'OTHER';
+
+export interface PetDocument {
+  id: string;
+  pet_id: string;
+  file_name: string;
+  doc_category: DocumentCategory;
+  file_url: string;
+  extracted_text: string;
+  auto_logged_count: number;
+  uploaded_at: string;
+}
 
 export interface Pet {
   id: string;

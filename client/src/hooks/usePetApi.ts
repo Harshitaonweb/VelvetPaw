@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   createLocalCareRecord,
+  createLocalDocumentRecord,
   createLocalDoseRecord,
   createLocalHealthRecord,
   createLocalPetRecord,
@@ -13,7 +14,7 @@ import {
   type VelvetPawPreferences,
 } from '../lib/localStore';
 import { cacheAllPetData } from '../lib/offlineDb';
-import type { CareCategory, CareEvent, HealthLog, HealthLogType, Pet } from '../types';
+import type { CareCategory, CareEvent, DocumentCategory, HealthLog, HealthLogType, Pet } from '../types';
 
 export function usePetApi() {
   const [store, setStore] = useState<VelvetPawLocalStore>(() => loadLocalStore());
@@ -58,6 +59,13 @@ export function usePetApi() {
       .filter((h) => h.pet_id === activePet.id)
       .sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
   }, [store.healthLogs, activePet]);
+
+  const documents = useMemo(() => {
+    if (!activePet) return [];
+    return store.documents
+      .filter((d) => d.pet_id === activePet.id)
+      .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime());
+  }, [store.documents, activePet]);
 
   // Keep Dexie IndexedDB mirror updated silently
   useEffect(() => {
@@ -181,6 +189,7 @@ export function usePetApi() {
           weights: prev.weights.filter((w) => w.pet_id !== id),
           careEvents: prev.careEvents.filter((c) => c.pet_id !== id),
           healthLogs: prev.healthLogs.filter((h) => h.pet_id !== id),
+          documents: prev.documents.filter((d) => d.pet_id !== id),
         };
       });
     },
@@ -450,12 +459,95 @@ export function usePetApi() {
     [activePet, updateStore]
   );
 
+  const applyScannedDocument = useCallback(
+    async (input: {
+      fileName: string;
+      docCategory: DocumentCategory;
+      fileUrl: string;
+      extractedText: string;
+      microchipId: string | null;
+      weights: Array<{ weight_kg: number; recorded_at?: string; note?: string | null }>;
+      careEvents: Array<{
+        category: CareCategory;
+        title: string;
+        date_given: string;
+        next_due_date?: string | null;
+        clinic_name?: string | null;
+        notes?: string | null;
+      }>;
+      healthLogs: Array<{
+        log_type: HealthLogType;
+        title: string;
+        dosage_or_detail?: string | null;
+        frequency?: string | null;
+        is_active_med: boolean;
+        attach_doc_photo?: boolean;
+      }>;
+    }) => {
+      if (!activePet) return 0;
+      const petId = activePet.id;
+      const newWeights = input.weights.map((w) => createLocalWeightRecord(petId, w));
+      const newCare = input.careEvents.map((c) => createLocalCareRecord(petId, c));
+      const newHealth = input.healthLogs.map((h) =>
+        createLocalHealthRecord(petId, {
+          log_type: h.log_type,
+          title: h.title,
+          dosage_or_detail: h.dosage_or_detail ?? null,
+          frequency: h.frequency ?? null,
+          is_active_med: h.is_active_med,
+          photo_url:
+            h.attach_doc_photo && input.fileUrl.startsWith('data:image/') ? input.fileUrl : null,
+        })
+      );
+
+      const totalLogged =
+        newWeights.length + newCare.length + newHealth.length + (input.microchipId ? 1 : 0);
+
+      const docRecord = createLocalDocumentRecord(petId, {
+        file_name: input.fileName,
+        doc_category: input.docCategory,
+        file_url: input.fileUrl,
+        extracted_text: input.extractedText,
+        auto_logged_count: totalLogged,
+      });
+
+      updateStore((prev) => ({
+        ...prev,
+        pets: input.microchipId
+          ? prev.pets.map((p) =>
+              p.id === petId
+                ? { ...p, microchip_id: input.microchipId, updated_at: new Date().toISOString() }
+                : p
+            )
+          : prev.pets,
+        weights: [...prev.weights, ...newWeights],
+        careEvents: [...prev.careEvents, ...newCare],
+        healthLogs: [...newHealth, ...prev.healthLogs],
+        documents: [docRecord, ...prev.documents],
+      }));
+
+      return totalLogged;
+    },
+    [activePet, updateStore]
+  );
+
+  const deleteDocument = useCallback(
+    async (id: string) => {
+      updateStore((prev) => ({
+        ...prev,
+        documents: prev.documents.filter((d) => d.id !== id),
+      }));
+    },
+    [updateStore]
+  );
+
   return {
     pets: store.pets,
     pet: activePet,
     weights,
     careEvents,
     healthLogs,
+    documents,
     preferences: store.preferences,
     loading: false,
     isOffline: false,
@@ -476,5 +568,7 @@ export function usePetApi() {
     deleteHealthLog,
     updatePet,
     importBackup,
+    applyScannedDocument,
+    deleteDocument,
   };
 }

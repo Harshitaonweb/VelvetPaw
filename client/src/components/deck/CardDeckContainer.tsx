@@ -13,6 +13,7 @@ import {
   VolumeX,
   BookOpen,
   Sparkles,
+  ScanLine,
 } from 'lucide-react';
 import { useDeckScroll } from '../../hooks/useDeckScroll';
 import { soundEngine } from '../../lib/soundEffects';
@@ -25,7 +26,7 @@ interface CardDeckContainerProps {
   renderPage: (pageIndex: number, scrollToPage: (index: number) => void) => ReactNode;
   onReturnToGate: () => void;
   onOpenPetHub: () => void;
-  onQuickAction: (action: 'weight' | 'health' | 'care' | 'pet') => void;
+  onQuickAction: (action: 'weight' | 'health' | 'care' | 'doc' | 'pet') => void;
   isOffline: boolean;
   isSampleMode?: boolean;
   onExitSample?: () => void;
@@ -416,6 +417,13 @@ export function CardDeckContainer({
                     sub: 'Vaccine, flea or vet visit',
                     icon: ShieldCheck,
                     color: '#E5A93B',
+                  },
+                  {
+                    key: 'doc' as const,
+                    label: 'Scan / Upload Vet Doc',
+                    sub: 'Auto-log vaccine & Rx cards',
+                    icon: ScanLine,
+                    color: '#E87A5D',
                   },
                   {
                     key: 'pet' as const,
